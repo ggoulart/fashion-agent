@@ -123,11 +123,12 @@ func (p Piece) clean() (Piece, error) {
 // capitalized and without repetitions. It stops at the first name over the
 // limit, so that a huge list costs little to refuse.
 func Categories(values ...string) []string {
-	out := []string{}
+	out, seen := []string{}, map[string]bool{"": true}
 	for _, v := range values {
 		for _, name := range strings.FieldsFunc(v, func(r rune) bool { return r == ',' || r == ';' || r == '/' }) {
 			name = capitalize(tidy(name))
-			if name != "" && !slices.ContainsFunc(out, func(o string) bool { return SameName(o, name) }) {
+			if key := fold(name); !seen[key] {
+				seen[key] = true
 				if out = append(out, name); len(out) > maxNames {
 					return out
 				}
