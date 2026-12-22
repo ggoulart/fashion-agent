@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -243,6 +244,13 @@ func TestCategories(t *testing.T) {
 	got := Categories(" dia  a dia, home office", "Home-Office", "", "básico;Basico", "élégant")
 	if want := "Dia a dia|Home office|Básico|Élégant"; strings.Join(got, "|") != want {
 		t.Errorf("got %q, want %q", got, want)
+	}
+	var many []string
+	for i := range 100_000 {
+		many = append(many, strconv.Itoa(i))
+	}
+	if got := Categories(many...); len(got) != maxNames+1 {
+		t.Errorf("kept reading past the limit: %d names", len(got))
 	}
 	c := newCloset(t)
 	n := add(t, c, Piece{Name: "Saia", Weathers: []string{"Calor", "Frio"}}).After.N

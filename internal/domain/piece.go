@@ -120,14 +120,17 @@ func (p Piece) clean() (Piece, error) {
 }
 
 // Categories splits values such as "Calor, meia estação" into single names,
-// capitalized and without repetitions.
+// capitalized and without repetitions. It stops at the first name over the
+// limit, so that a huge list costs little to refuse.
 func Categories(values ...string) []string {
 	out := []string{}
 	for _, v := range values {
 		for _, name := range strings.FieldsFunc(v, func(r rune) bool { return r == ',' || r == ';' || r == '/' }) {
 			name = capitalize(tidy(name))
 			if name != "" && !slices.ContainsFunc(out, func(o string) bool { return SameName(o, name) }) {
-				out = append(out, name)
+				if out = append(out, name); len(out) > maxNames {
+					return out
+				}
 			}
 		}
 	}
