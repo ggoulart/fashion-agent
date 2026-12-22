@@ -1,0 +1,185 @@
+package mcp
+
+import (
+	"context"
+	"time"
+
+	"github.com/ggoulart/fashion-agent/internal/domain"
+	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
+)
+
+// The structs below fix the names Claude sees. Those converted to a domain
+// type must keep its fields, in the same order.
+type (
+	piece struct {
+		N        int64    `json:"n"`
+		Name     string   `json:"peca"`
+		Type     string   `json:"tipo"`
+		Color    string   `json:"cor"`
+		Weather  string   `json:"temp"`
+		Occasion string   `json:"ocasiao"`
+		Brand    string   `json:"marca"`
+		Doubt    string   `json:"conferir" jsonschema:"dúvida ainda em aberto sobre a peça"`
+		Photos   []string `json:"fotos" jsonschema:"foto_id de cada foto"`
+		Removed  bool     `json:"removida"`
+	}
+	change struct {
+		ID     int64  `json:"mudanca_id"`
+		When   string `json:"quando"`
+		Who    string `json:"quem"`
+		Action string `json:"acao" jsonschema:"adicionou, editou, removeu ou desfez"`
+		Before *piece `json:"antes,omitempty"`
+		After  piece  `json:"depois"`
+	}
+	listInput struct {
+		Text     string `json:"busca,omitempty" jsonschema:"palavras em qualquer campo; todas precisam aparecer"`
+		Type     string `json:"tipo,omitempty"`
+		Color    string `json:"cor,omitempty"`
+		Weather  string `json:"temp,omitempty" jsonschema:"calor, meia estação ou frio"`
+		Occasion string `json:"ocasiao,omitempty"`
+		Removed  bool   `json:"removidas,omitempty" jsonschema:"true lista só as peças removidas"`
+	}
+	pieceList struct {
+		Total  int     `json:"total"`
+		Pieces []piece `json:"pecas"`
+	}
+	addInput struct {
+		Name     string   `json:"peca" jsonschema:"nome curto da peça, por exemplo: Calça jeans reta"`
+		Type     string   `json:"tipo" jsonschema:"categoria, por exemplo: Blusa, Calça, Vestido, Casaco"`
+		Color    string   `json:"cor,omitempty"`
+		Weather  string   `json:"temp,omitempty" jsonschema:"Calor, Meia estação ou Frio; vários separados por vírgula"`
+		Occasion string   `json:"ocasiao,omitempty" jsonschema:"por exemplo: Home office, básico; vários separados por vírgula"`
+		Brand    string   `json:"marca,omitempty"`
+		Doubt    string   `json:"conferir,omitempty" jsonschema:"dúvida que ficou em aberto; vazio se não há"`
+		Photos   []string `json:"fotos,omitempty" jsonschema:"foto_id das fotos já enviadas"`
+	}
+	editInput struct {
+		N            int64    `json:"n" jsonschema:"número da peça"`
+		Name         *string  `json:"peca,omitempty"`
+		Type         *string  `json:"tipo,omitempty"`
+		Color        *string  `json:"cor,omitempty"`
+		Weather      *string  `json:"temp,omitempty"`
+		Occasion     *string  `json:"ocasiao,omitempty"`
+		Brand        *string  `json:"marca,omitempty"`
+		Doubt        *string  `json:"conferir,omitempty" jsonschema:"texto vazio quando a dúvida for resolvida"`
+		AddPhotos    []string `json:"adicionar_fotos,omitempty" jsonschema:"foto_id a acrescentar"`
+		RemovePhotos []string `json:"retirar_fotos,omitempty" jsonschema:"foto_id a retirar da peça"`
+	}
+	pieceRef struct {
+		N int64 `json:"n" jsonschema:"número da peça"`
+	}
+	historyInput struct {
+		N     int64 `json:"n,omitempty" jsonschema:"número da peça; sem ele, mostra todas"`
+		Limit int   `json:"limite,omitempty" jsonschema:"quantas mudanças mostrar, até 100; o padrão é 20"`
+	}
+	history struct {
+		Changes []change `json:"mudancas"`
+	}
+	changeRef struct {
+		ID int64 `json:"mudanca_id"`
+	}
+)
+
+func toChange(c domain.Change) change {
+	out := change{ID: c.ID, When: c.When.Format(time.RFC3339), Who: c.Who, Action: string(c.Action), After: piece(c.After)}
+	if c.Before != nil {
+		p := piece(*c.Before)
+		out.Before = &p
+	}
+	return out
+}
+
+func addPieceTools(s *sdk.Server, cfg Config) {
+	no, yes := false, true
+	readOnly := &sdk.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: &no}
+	// Every change can be undone, so only removal asks to be treated as destructive.
+	writes := &sdk.ToolAnnotations{DestructiveHint: &no, OpenWorldHint: &no}
+	removes := &sdk.ToolAnnotations{DestructiveHint: &yes, OpenWorldHint: &no}
+
+	done := func(c domain.Change, err error) (*sdk.CallToolResult, change, error) {
+		if err != nil {
+			return nil, change{}, publicError(cfg.Logger, err)
+		}
+		return nil, toChange(c), nil
+	}
+	sdk.AddTool(s, &sdk.Tool{
+		Name: "listar_pecas", Title: "Listar peças", Annotations: readOnly,
+		Description: "Lista as peças do closet. Os filtros são opcionais e ignoram acentos e maiúsculas.",
+	}, func(ctx context.Context, _ *sdk.CallToolRequest, in listInput) (*sdk.CallToolResult, pieceList, error) {
+		found, err := cfg.Closet.Search(ctx, domain.Filter(in))
+		if err != nil {
+			return nil, pieceList{}, publicError(cfg.Logger, err)
+		}
+		out := pieceList{Total: len(found), Pieces: []piece{}}
+		for _, p := range found {
+			out.Pieces = append(out.Pieces, piece(p))
+		}
+		return nil, out, nil
+	})
+
+	sdk.AddTool(s, &sdk.Tool{
+		Name: "adicionar_peca", Title: "Adicionar peça", Annotations: writes,
+		Description: "Cadastra uma peça nova. Use depois que a pessoa confirmar a classificação.",
+	}, func(ctx context.Context, req *sdk.CallToolRequest, in addInput) (*sdk.CallToolResult, change, error) {
+		return done(cfg.Closet.Add(ctx, account(req), domain.Piece{
+			Name: in.Name, Type: in.Type, Color: in.Color, Weather: in.Weather, Occasion: in.Occasion,
+			Brand: in.Brand, Doubt: in.Doubt, Photos: in.Photos,
+		}))
+	})
+
+	sdk.AddTool(s, &sdk.Tool{
+		Name: "editar_peca", Title: "Editar peça", Annotations: writes,
+		Description: "Altera uma peça. Envie só os campos que mudam; texto vazio apaga o campo.",
+	}, func(ctx context.Context, req *sdk.CallToolRequest, in editInput) (*sdk.CallToolResult, change, error) {
+		return done(cfg.Closet.Edit(ctx, account(req), in.N, domain.Edit{
+			Name: in.Name, Type: in.Type, Color: in.Color, Weather: in.Weather, Occasion: in.Occasion,
+			Brand: in.Brand, Doubt: in.Doubt, AddPhotos: in.AddPhotos, RemovePhotos: in.RemovePhotos,
+		}))
+	})
+
+	sdk.AddTool(s, &sdk.Tool{
+		Name: "remover_peca", Title: "Remover peça", Annotations: removes,
+		Description: "Tira uma peça do closet. Dá para trazer de volta com desfazer.",
+	}, func(ctx context.Context, req *sdk.CallToolRequest, in pieceRef) (*sdk.CallToolResult, change, error) {
+		return done(cfg.Closet.Remove(ctx, account(req), in.N))
+	})
+
+	sdk.AddTool(s, &sdk.Tool{
+		Name: "historico", Title: "Ver histórico", Annotations: readOnly,
+		Description: "Mostra as últimas mudanças, da mais nova para a mais antiga, com o mudanca_id usado em desfazer.",
+	}, func(ctx context.Context, _ *sdk.CallToolRequest, in historyInput) (*sdk.CallToolResult, history, error) {
+		changes, err := cfg.Closet.History(ctx, in.N, in.Limit)
+		if err != nil {
+			return nil, history{}, publicError(cfg.Logger, err)
+		}
+		out := history{Changes: []change{}}
+		for _, c := range changes {
+			out.Changes = append(out.Changes, toChange(c))
+		}
+		return nil, out, nil
+	})
+
+	sdk.AddTool(s, &sdk.Tool{
+		Name: "desfazer", Title: "Desfazer mudança", Annotations: writes,
+		Description: "Desfaz uma mudança (inclusive uma remoção), se a peça não mudou depois dela.",
+	}, func(ctx context.Context, req *sdk.CallToolRequest, in changeRef) (*sdk.CallToolResult, change, error) {
+		return done(cfg.Closet.Undo(ctx, account(req), in.ID))
+	})
+}
+
+// account is the e-mail Cloudflare Access verified for this request.
+func account(req *sdk.CallToolRequest) string {
+	if req.Extra != nil && req.Extra.TokenInfo != nil {
+		if email, _ := req.Extra.TokenInfo.Extra["email"].(string); email != "" {
+			return email
+		}
+	}
+	return "sem login (modo local)"
+}
+
+// publicErrors carry messages written for the person.
+var publicErrors = []error{
+	domain.ErrPieceNotFound, domain.ErrNoChange, domain.ErrNoName, domain.ErrTextTooLong, domain.ErrTooManyPhotos,
+	domain.ErrChangeNotFound, domain.ErrConflict,
+	domain.ErrPhotoUnsupported, domain.ErrPhotoTooLarge, domain.ErrPhotoNotFound,
+}

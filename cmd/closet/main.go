@@ -14,8 +14,10 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/ggoulart/fashion-agent/internal/mcp"
-	"github.com/ggoulart/fashion-agent/internal/photos"
+	"github.com/ggoulart/fashion-agent/internal/domain"
+	"github.com/ggoulart/fashion-agent/internal/inbound/mcp"
+	"github.com/ggoulart/fashion-agent/internal/outbound/photos"
+	"github.com/ggoulart/fashion-agent/internal/outbound/sqlite"
 )
 
 type config struct {
@@ -76,13 +78,19 @@ func run(log *slog.Logger) error {
 	if err != nil {
 		return err
 	}
-	store, err := photos.Open(cfg.dataDir + "/photos")
+	pictures, err := photos.Open(cfg.dataDir + "/photos")
 	if err != nil {
 		return err
 	}
-	defer store.Close()
+	defer pictures.Close()
 
-	h, err := newMux(ctx, cfg, store, log)
+	pieces, err := sqlite.Open(cfg.dataDir + "/closet.db")
+	if err != nil {
+		return err
+	}
+	defer pieces.Close()
+
+	h, err := newMux(ctx, cfg, domain.NewCloset(pieces, pictures), log)
 	if err != nil {
 		return err
 	}
@@ -106,13 +114,13 @@ func run(log *slog.Logger) error {
 	return nil
 }
 
-func newMux(ctx context.Context, cfg config, store *photos.Store, log *slog.Logger) (http.Handler, error) {
+func newMux(ctx context.Context, cfg config, closet *domain.Closet, log *slog.Logger) (http.Handler, error) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { fmt.Fprintln(w, "ok") })
 
-	mcpCfg := mcp.Config{Photos: store, Logger: log}
+	mcpCfg := mcp.Config{Closet: closet, Logger: log}
 	if cfg.uploads {
-		mcpCfg.Uploads = mcp.NewUploads(cfg.publicURL, store, log)
+		mcpCfg.Uploads = mcp.NewUploads(cfg.publicURL, closet, log)
 		mcpCfg.Uploads.Routes(mux)
 	}
 	h, err := mcp.NewHandler(mcpCfg)

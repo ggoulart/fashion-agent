@@ -6,6 +6,7 @@ import (
 	"crypto/rsa"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"image"
 	"image/jpeg"
 	"io"
@@ -18,7 +19,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ggoulart/fashion-agent/internal/photos"
+	"github.com/ggoulart/fashion-agent/internal/domain"
+	"github.com/ggoulart/fashion-agent/internal/outbound/photos"
+	"github.com/ggoulart/fashion-agent/internal/outbound/sqlite"
 	"github.com/go-jose/go-jose/v4"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -80,9 +83,14 @@ func start(t *testing.T, cfg config) *httptest.Server {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { store.Close() })
+	pieces, err := sqlite.Open(t.TempDir() + "/closet.db")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { pieces.Close() })
 	srv := httptest.NewUnstartedServer(nil)
 	cfg.publicURL = "http://" + srv.Listener.Addr().String()
-	h, err := newMux(t.Context(), cfg, store, slog.New(slog.DiscardHandler))
+	h, err := newMux(t.Context(), cfg, domain.NewCloset(pieces, store), slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -185,9 +193,6 @@ func TestPhotoBoxFlow(t *testing.T) {
 	if got := call(t, s, "ping", nil).Content[0].(*sdk.TextContent).Text; !strings.Contains(got, "ela@example.com") {
 		t.Errorf("ping = %q", got)
 	}
-	if m, _ := call(t, s, "listar_pecas", nil).StructuredContent.(map[string]any); len(m["pecas"].([]any)) != 4 {
-		t.Errorf("pecas = %v", m)
-	}
 
 	tools, err := s.ListTools(t.Context(), nil)
 	if err != nil {
@@ -230,6 +235,61 @@ func TestPhotoBoxFlow(t *testing.T) {
 	}
 }
 
+func TestPieceTools(t *testing.T) {
+	a := fakeAccess(t)
+	srv := start(t, config{teamDomain: a.URL, aud: aud})
+	s := connect(t, srv.URL, withHeader{"Cf-Access-Jwt-Assertion", a.token(t, a.key, nil)})
+	ok := func(name string, args map[string]any) map[string]any {
+		t.Helper()
+		r := call(t, s, name, args)
+		if r.IsError {
+			t.Fatalf("%s: %s", name, r.Content[0].(*sdk.TextContent).Text)
+		}
+		return r.StructuredContent.(map[string]any)
+	}
+	total := func(args map[string]any) string { t.Helper(); return fmt.Sprint(ok("listar_pecas", args)["total"]) }
+
+	if got := total(nil); got != "0" {
+		t.Errorf("a new closet has %v pieces", got)
+	}
+	id := field(t, call(t, s, "salvar_foto", map[string]any{"imagem_base64": base64.StdEncoding.EncodeToString(photo(t))}), "foto_id")
+	added := ok("adicionar_peca", map[string]any{"peca": "Tricô", "tipo": "Blusa", "cor": "azul", "fotos": []string{id}})
+	n := added["depois"].(map[string]any)["n"]
+	if added["quem"] != "ela@example.com" {
+		t.Errorf("author = %v", added["quem"])
+	}
+	edited := ok("editar_peca", map[string]any{"n": n, "cor": "verde"})
+	if p := edited["depois"].(map[string]any); p["cor"] != "verde" || p["tipo"] != "Blusa" || len(p["fotos"].([]any)) != 1 {
+		t.Errorf("after edit: %v", p)
+	}
+	removed := ok("remover_peca", map[string]any{"n": n})
+	if total(nil) != "0" || total(map[string]any{"removidas": true}) != "1" {
+		t.Error("removed piece still listed")
+	}
+	ok("desfazer", map[string]any{"mudanca_id": removed["mudanca_id"]})
+	if total(map[string]any{"busca": "trico verde"}) != "1" {
+		t.Error("piece did not come back")
+	}
+	if h := ok("historico", map[string]any{"n": n})["mudancas"].([]any); len(h) != 4 {
+		t.Errorf("history has %d entries", len(h))
+	}
+
+	for name, args := range map[string]map[string]any{
+		"adicionar_peca": {"peca": "X", "tipo": "Blusa", "fotos": []string{domain.NewPhotoID()}},
+		"editar_peca":    {"n": 999, "cor": "x"},
+		"remover_peca":   {"n": 999},
+		"desfazer":       {"mudanca_id": removed["mudanca_id"]},
+	} {
+		r := call(t, s, name, args)
+		if msg := r.Content[0].(*sdk.TextContent).Text; !r.IsError || strings.Contains(msg, "não foi possível") {
+			t.Errorf("%s %v: error=%v %q", name, args, r.IsError, msg)
+		}
+	}
+	if total(nil) != "1" {
+		t.Error("a refused call changed the closet")
+	}
+}
+
 func post(t *testing.T, url string, content []byte) int {
 	t.Helper()
 	var b bytes.Buffer
@@ -250,7 +310,7 @@ func TestUploadLinks(t *testing.T) {
 	hdr := withHeader{"Cf-Access-Jwt-Assertion", a.token(t, a.key, nil)}
 
 	off := start(t, config{teamDomain: a.URL, aud: aud})
-	if got := post(t, off.URL+"/upload/"+photos.NewID(), photo(t)); got != 404 {
+	if got := post(t, off.URL+"/upload/"+domain.NewPhotoID(), photo(t)); got != 404 {
 		t.Errorf("disabled: status %d", got)
 	}
 
@@ -259,7 +319,7 @@ func TestUploadLinks(t *testing.T) {
 	link := call(t, s, "criar_link_upload", nil)
 	url, id := field(t, link, "url"), field(t, link, "foto_id")
 
-	if got := post(t, srv.URL+"/upload/"+photos.NewID(), photo(t)); got != 404 {
+	if got := post(t, srv.URL+"/upload/"+domain.NewPhotoID(), photo(t)); got != 404 {
 		t.Errorf("made-up link: status %d", got)
 	}
 	if got := post(t, url, []byte("not a photo")); got != 400 {

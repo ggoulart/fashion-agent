@@ -3,8 +3,6 @@ package photos
 
 import (
 	"bytes"
-	"crypto/rand"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"image"
@@ -17,13 +15,12 @@ import (
 	"regexp"
 	"sync"
 
+	"github.com/ggoulart/fashion-agent/internal/domain"
 	"golang.org/x/image/draw"
 )
 
 const (
-	// MaxUploadBytes is the largest encoded image accepted.
-	MaxUploadBytes = 15 << 20
-	maxPixels      = 50_000_000
+	maxPixels = 50_000_000
 	// Scaling buffers source height x output width, so a very long, thin image
 	// would use gigabytes even within maxPixels.
 	maxDimension = 16384
@@ -31,13 +28,9 @@ const (
 	jpegQuality  = 85
 )
 
-var (
-	ErrUnsupported = errors.New("formato não aceito: envie JPEG ou PNG")
-	ErrTooLarge    = errors.New("imagem grande demais")
-	ErrNotFound    = errors.New("foto não encontrada")
+var validID = regexp.MustCompile(`^[0-9a-f]{32}$`)
 
-	validID = regexp.MustCompile(`^[0-9a-f]{32}$`)
-)
+var _ domain.Photos = (*Store)(nil)
 
 // Store keeps photos as JPEG files in a single directory.
 type Store struct {
@@ -59,18 +52,11 @@ func Open(dir string) (*Store, error) {
 
 func (s *Store) Close() error { return s.root.Close() }
 
-// NewID returns an unguessable photo ID.
-func NewID() string {
-	b := make([]byte, 16)
-	rand.Read(b) // never fails
-	return hex.EncodeToString(b)
-}
-
 // Save normalizes raw and stores it under id. Re-encoding drops all metadata,
 // including the GPS position phones embed.
 func (s *Store) Save(id string, raw []byte) error {
 	if !validID.MatchString(id) {
-		return ErrNotFound
+		return domain.ErrPhotoNotFound
 	}
 	s.decode.Lock()
 	defer s.decode.Unlock()
@@ -93,37 +79,49 @@ func (s *Store) Save(id string, raw []byte) error {
 // Load returns the stored JPEG.
 func (s *Store) Load(id string) ([]byte, error) {
 	if !validID.MatchString(id) {
-		return nil, ErrNotFound
+		return nil, domain.ErrPhotoNotFound
 	}
 	b, err := s.root.ReadFile(id + ".jpg")
 	if errors.Is(err, fs.ErrNotExist) {
-		return nil, ErrNotFound
+		return nil, domain.ErrPhotoNotFound
 	}
 	return b, err
 }
 
+// Check returns ErrPhotoNotFound unless a photo is stored under id.
+func (s *Store) Check(id string) error {
+	if !validID.MatchString(id) {
+		return domain.ErrPhotoNotFound
+	}
+	_, err := s.root.Stat(id + ".jpg")
+	if errors.Is(err, fs.ErrNotExist) {
+		return domain.ErrPhotoNotFound
+	}
+	return err
+}
+
 func normalize(raw []byte) ([]byte, error) {
-	if len(raw) > MaxUploadBytes {
-		return nil, ErrTooLarge
+	if len(raw) > domain.MaxPhotoBytes {
+		return nil, domain.ErrPhotoTooLarge
 	}
 	switch http.DetectContentType(raw) {
 	case "image/jpeg", "image/png":
 	default:
-		return nil, ErrUnsupported
+		return nil, domain.ErrPhotoUnsupported
 	}
 	// Check the declared size before decoding, against decompression bombs.
 	cfg, _, err := image.DecodeConfig(bytes.NewReader(raw))
 	if err != nil {
-		return nil, fmt.Errorf("%w (%v)", ErrUnsupported, err)
+		return nil, fmt.Errorf("%w (%v)", domain.ErrPhotoUnsupported, err)
 	}
 	if cfg.Width <= 0 || cfg.Height <= 0 ||
 		cfg.Width > maxDimension || cfg.Height > maxDimension ||
 		cfg.Width > maxPixels/cfg.Height {
-		return nil, ErrTooLarge
+		return nil, domain.ErrPhotoTooLarge
 	}
 	src, _, err := image.Decode(bytes.NewReader(raw))
 	if err != nil {
-		return nil, fmt.Errorf("%w (%v)", ErrUnsupported, err)
+		return nil, fmt.Errorf("%w (%v)", domain.ErrPhotoUnsupported, err)
 	}
 
 	w, h := cfg.Width, cfg.Height

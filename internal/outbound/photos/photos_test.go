@@ -10,6 +10,8 @@ import (
 	"image/jpeg"
 	"image/png"
 	"testing"
+
+	"github.com/ggoulart/fashion-agent/internal/domain"
 )
 
 // leftRed is w x h with a red left half and a blue right half.
@@ -54,7 +56,7 @@ func open(t *testing.T) *Store {
 }
 
 func TestSaveShrinksRotatesAndDropsMetadata(t *testing.T) {
-	s, id := open(t), NewID()
+	s, id := open(t), domain.NewPhotoID()
 	if err := s.Save(id, jpegWithExif(t, leftRed(2000, 1000), 6)); err != nil {
 		t.Fatal(err)
 	}
@@ -99,19 +101,19 @@ func TestSaveRejects(t *testing.T) {
 		raw  []byte
 		want error
 	}{
-		"text":      {[]byte("oi"), ErrUnsupported},
-		"empty":     {nil, ErrUnsupported},
-		"html":      {[]byte("<html><script>"), ErrUnsupported},
-		"truncated": {[]byte{0xFF, 0xD8, 0xFF, 0xE1, 0xFF}, ErrUnsupported},
-		"too big":   {make([]byte, MaxUploadBytes+1), ErrTooLarge},
+		"text":      {[]byte("oi"), domain.ErrPhotoUnsupported},
+		"empty":     {nil, domain.ErrPhotoUnsupported},
+		"html":      {[]byte("<html><script>"), domain.ErrPhotoUnsupported},
+		"truncated": {[]byte{0xFF, 0xD8, 0xFF, 0xE1, 0xFF}, domain.ErrPhotoUnsupported},
+		"too big":   {make([]byte, domain.MaxPhotoBytes+1), domain.ErrPhotoTooLarge},
 	} {
-		if err := s.Save(NewID(), tc.raw); !errors.Is(err, tc.want) {
+		if err := s.Save(domain.NewPhotoID(), tc.raw); !errors.Is(err, tc.want) {
 			t.Errorf("%s: err = %v, want %v", name, err, tc.want)
 		}
 	}
 	for _, size := range [][2]uint32{{60000, 60000}, {1, 50_000_000}, {50_000_000, 1}, {16385, 1}} {
-		if err := s.Save(NewID(), pngClaiming(t, size[0], size[1])); !errors.Is(err, ErrTooLarge) {
-			t.Errorf("%dx%d: err = %v, want ErrTooLarge", size[0], size[1], err)
+		if err := s.Save(domain.NewPhotoID(), pngClaiming(t, size[0], size[1])); !errors.Is(err, domain.ErrPhotoTooLarge) {
+			t.Errorf("%dx%d: err = %v, want ErrPhotoTooLarge", size[0], size[1], err)
 		}
 	}
 }
@@ -133,11 +135,11 @@ func pngClaiming(t *testing.T, w, h uint32) []byte {
 
 func TestIDsCantEscapeTheDirectory(t *testing.T) {
 	s := open(t)
-	for _, id := range []string{"", "../x", "a/b", "ABCDEF", NewID() + "/.."} {
-		if _, err := s.Load(id); !errors.Is(err, ErrNotFound) {
+	for _, id := range []string{"", "../x", "a/b", "ABCDEF", domain.NewPhotoID() + "/.."} {
+		if _, err := s.Load(id); !errors.Is(err, domain.ErrPhotoNotFound) {
 			t.Errorf("Load(%q) = %v", id, err)
 		}
-		if err := s.Save(id, nil); !errors.Is(err, ErrNotFound) {
+		if err := s.Save(id, nil); !errors.Is(err, domain.ErrPhotoNotFound) {
 			t.Errorf("Save(%q) = %v", id, err)
 		}
 	}

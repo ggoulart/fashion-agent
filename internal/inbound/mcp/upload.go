@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"html/template"
@@ -11,7 +12,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/ggoulart/fashion-agent/internal/photos"
+	"github.com/ggoulart/fashion-agent/internal/domain"
 )
 
 const (
@@ -33,7 +34,7 @@ type ticket struct {
 // Access login, so the unguessable link is the only credential.
 type Uploads struct {
 	baseURL string
-	store   *photos.Store
+	closet  *domain.Closet
 	log     *slog.Logger
 	now     func() time.Time
 
@@ -41,8 +42,8 @@ type Uploads struct {
 	tickets map[string]ticket
 }
 
-func NewUploads(baseURL string, store *photos.Store, log *slog.Logger) *Uploads {
-	return &Uploads{baseURL: trimSlash(baseURL), store: store, log: log, now: time.Now, tickets: map[string]ticket{}}
+func NewUploads(baseURL string, closet *domain.Closet, log *slog.Logger) *Uploads {
+	return &Uploads{baseURL: trimSlash(baseURL), closet: closet, log: log, now: time.Now, tickets: map[string]ticket{}}
 }
 
 func (u *Uploads) create() (uploadLink, error) {
@@ -56,7 +57,7 @@ func (u *Uploads) create() (uploadLink, error) {
 	if len(u.tickets) >= maxPendingUpload {
 		return uploadLink{}, errors.New("muitos links abertos; tente de novo em alguns minutos")
 	}
-	token, id := photos.NewID(), photos.NewID()
+	token, id := rand.Text(), domain.NewPhotoID()
 	u.tickets[token] = ticket{photoID: id, expires: u.now().Add(uploadTTL)}
 	return uploadLink{URL: u.baseURL + "/upload/" + token, FotoID: id}, nil
 }
@@ -131,7 +132,7 @@ func (u *Uploads) receive(w http.ResponseWriter, r *http.Request) {
 	}
 	raw, err := readPhoto(w, r)
 	if err == nil {
-		err = u.store.Save(t.photoID, raw)
+		err = u.closet.SavePhoto(t.photoID, raw)
 	}
 	if err != nil {
 		u.giveBack(token, t)
@@ -142,15 +143,15 @@ func (u *Uploads) receive(w http.ResponseWriter, r *http.Request) {
 }
 
 func readPhoto(w http.ResponseWriter, r *http.Request) ([]byte, error) {
-	r.Body = http.MaxBytesReader(w, r.Body, photos.MaxUploadBytes+64<<10)
+	r.Body = http.MaxBytesReader(w, r.Body, domain.MaxPhotoBytes+64<<10)
 	mr, err := r.MultipartReader()
 	if err != nil {
-		return nil, photos.ErrUnsupported
+		return nil, domain.ErrPhotoUnsupported
 	}
 	for {
 		part, err := mr.NextPart()
 		if err != nil {
-			return nil, photos.ErrUnsupported
+			return nil, domain.ErrPhotoUnsupported
 		}
 		if part.FormName() != "foto" {
 			continue
@@ -158,10 +159,10 @@ func readPhoto(w http.ResponseWriter, r *http.Request) ([]byte, error) {
 		raw, err := io.ReadAll(part)
 		var tooBig *http.MaxBytesError
 		if errors.As(err, &tooBig) {
-			return nil, photos.ErrTooLarge
+			return nil, domain.ErrPhotoTooLarge
 		}
 		if err != nil {
-			return nil, photos.ErrUnsupported
+			return nil, domain.ErrPhotoUnsupported
 		}
 		return raw, nil
 	}

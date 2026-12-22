@@ -1,6 +1,0 @@
-[
-  {"n": 1, "peca": "Camiseta básica", "tipo": "Blusa", "cor": "branco", "temp": "calor", "ocasiao": "casual"},
-  {"n": 2, "peca": "Calça jeans reta", "tipo": "Calça", "cor": "azul", "temp": "meia-estação", "ocasiao": "casual"},
-  {"n": 3, "peca": "Blazer alfaiataria", "tipo": "Casaco", "cor": "preto", "temp": "frio", "ocasiao": "trabalho"},
-  {"n": 4, "peca": "Vestido midi floral", "tipo": "Vestido", "cor": "verde", "temp": "calor", "ocasiao": "festa"}
-]

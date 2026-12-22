@@ -1,7 +1,7 @@
 # fashion-agent
 
 O closet: um guarda-roupa digital com site interno e um agente no app do Claude.
-Por enquanto só existe o **servidor MCP de teste**; site e banco de dados vêm depois.
+Por enquanto existem o **servidor MCP** e o banco de dados; o site vem depois.
 
 ## Rodar no Mac
 
@@ -9,6 +9,18 @@ Por enquanto só existe o **servidor MCP de teste**; site e banco de dados vêm 
     go test -race ./...
 
 O endpoint fica em `http://127.0.0.1:8081/mcp`. Sem login, só aceita endereço local.
+
+## Organização
+
+Arquitetura hexagonal: `inbound` e `outbound` dependem de `domain`, nunca o contrário.
+
+| Pasta | O que tem |
+|---|---|
+| `cmd/closet` | lê a configuração e liga as partes |
+| `internal/domain` | peças, regras, busca, histórico e as interfaces que o domínio usa |
+| `internal/inbound/mcp` | ações do agente, login e caixa de foto |
+| `internal/outbound/sqlite` | banco de dados |
+| `internal/outbound/photos` | arquivos de foto |
 
 ## Configuração
 
@@ -26,8 +38,17 @@ exceção só para esse caminho. Mantenha desligado se não for usar.
 
 ## Ações do agente
 
-`ping`, `listar_pecas` (exemplos fictícios), `adicionar_foto` (abre a caixa de foto),
-`salvar_foto` (só a caixa usa), `ver_foto` e, se ativado, `criar_link_upload`.
+- Peças: `listar_pecas`, `adicionar_peca`, `editar_peca`, `remover_peca`
+- Histórico: `historico`, `desfazer`
+- Fotos: `adicionar_foto` (abre a caixa de foto), `salvar_foto` (só a caixa usa), `ver_foto`
+  e, se ativado, `criar_link_upload`
+- `ping`
 
 A caixa embute o cliente oficial `@modelcontextprotocol/ext-apps` 1.7.5 (MIT), em
-`internal/mcp/ui/vendor`.
+`internal/inbound/mcp/ui/vendor`.
+
+## Dados
+
+Em `CLOSET_DATA_DIR`: `closet.db` (SQLite, com os arquivos `-wal` e `-shm` ao lado) e
+`photos/`. Nada é apagado: remover só esconde a peça, e toda mudança guarda o antes e o
+depois, então pode ser desfeita.
