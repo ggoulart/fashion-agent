@@ -236,3 +236,21 @@ func TestLimits(t *testing.T) {
 		t.Errorf("refused pieces left history behind: %d entries", len(h))
 	}
 }
+
+func TestLink(t *testing.T) {
+	c := newCloset(t)
+	good, label, empty := "https://loja.example/saia?cor=preto#p", "Loja · €20", ""
+	n := add(t, c, Piece{Name: "Saia", Link: " " + good + " ", LinkText: label}).After.N
+	if ps, _ := c.Search(t.Context(), Filter{Text: "loja"}); len(ps) != 1 || ps[0].Link != good || ps[0].LinkText != label {
+		t.Errorf("stored %+v", ps)
+	}
+	for _, bad := range []string{"javascript:alert(1)", "loja.example/saia", "https://", "//loja.example", "https://a.example/" + strings.Repeat("x", maxLink)} {
+		if _, err := c.Edit(t.Context(), "ela", n, Edit{Link: &bad}); !errors.Is(err, ErrBadLink) {
+			t.Errorf("link %.30q: err = %v", bad, err)
+		}
+	}
+	ch, err := c.Edit(t.Context(), "ela", n, Edit{Link: &empty})
+	if err != nil || ch.After.Link != "" || ch.After.LinkText != "" {
+		t.Errorf("clearing the link: %+v, %v", ch.After, err)
+	}
+}

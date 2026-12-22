@@ -5,6 +5,7 @@ package domain
 import (
 	"errors"
 	"fmt"
+	"net/url"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -12,6 +13,7 @@ import (
 
 const (
 	maxText   = 200
+	maxLink   = 2000
 	maxPhotos = 10
 )
 
@@ -21,6 +23,7 @@ var (
 	ErrNoChange      = errors.New("nada mudou: a peça já está assim")
 	ErrNoName        = errors.New("a peça precisa de um nome")
 	ErrTextTooLong   = fmt.Errorf("texto longo demais: o limite é %d caracteres por campo", maxText)
+	ErrBadLink       = fmt.Errorf("o link precisa ser um endereço completo, começando com https:// ou http://, de até %d caracteres", maxLink)
 	ErrTooManyPhotos = fmt.Errorf("o limite é %d fotos por peça", maxPhotos)
 )
 
@@ -35,20 +38,23 @@ type Piece struct {
 	Occasion string
 	Brand    string
 	Doubt    string // what is still to be confirmed about it
+	Link     string // web address of the piece in a shop
+	LinkText string // what to show for Link, such as the shop and price
 	Photos   []string
 	Removed  bool
 }
 
 // Edit changes only the fields that are set.
 type Edit struct {
-	Name, Type, Color, Weather, Occasion, Brand, Doubt *string
-	AddPhotos, RemovePhotos                            []string
+	Name, Type, Color, Weather, Occasion, Brand, Doubt, Link, LinkText *string
+	AddPhotos, RemovePhotos                                            []string
 }
 
 func (p Piece) with(e Edit) Piece {
 	for _, f := range []struct{ dst, src *string }{
 		{&p.Name, e.Name}, {&p.Type, e.Type}, {&p.Color, e.Color}, {&p.Weather, e.Weather},
 		{&p.Occasion, e.Occasion}, {&p.Brand, e.Brand}, {&p.Doubt, e.Doubt},
+		{&p.Link, e.Link}, {&p.LinkText, e.LinkText},
 	} {
 		if f.src != nil {
 			*f.dst = *f.src
@@ -59,9 +65,10 @@ func (p Piece) with(e Edit) Piece {
 	return p
 }
 
-// clean normalizes spacing, drops repeated photos and checks the limits.
+// clean normalizes spacing, drops repeated photos and a link text without a
+// link, and checks the limits.
 func (p Piece) clean() (Piece, error) {
-	for _, f := range []*string{&p.Name, &p.Type, &p.Color, &p.Weather, &p.Occasion, &p.Brand, &p.Doubt} {
+	for _, f := range []*string{&p.Name, &p.Type, &p.Color, &p.Weather, &p.Occasion, &p.Brand, &p.Doubt, &p.LinkText} {
 		*f = strings.Join(strings.Fields(strings.ToValidUTF8(*f, "")), " ")
 		if utf8.RuneCountInString(*f) > maxText {
 			return p, ErrTextTooLong
@@ -69,6 +76,11 @@ func (p Piece) clean() (Piece, error) {
 	}
 	if p.Name == "" {
 		return p, ErrNoName
+	}
+	if p.Link = strings.TrimSpace(p.Link); p.Link == "" {
+		p.LinkText = ""
+	} else if !validLink(p.Link) {
+		return p, ErrBadLink
 	}
 	photos := []string{}
 	for _, id := range p.Photos {
@@ -83,6 +95,12 @@ func (p Piece) clean() (Piece, error) {
 	return p, nil
 }
 
+// validLink accepts only web addresses, since the link will be clickable.
+func validLink(s string) bool {
+	u, err := url.Parse(s)
+	return err == nil && len(s) <= maxLink && (u.Scheme == "https" || u.Scheme == "http") && u.Hostname() != ""
+}
+
 // Filter narrows a search. Matches ignore case, accents and hyphens.
 type Filter struct {
 	Text                           string // words that must all appear, in any field
@@ -91,7 +109,7 @@ type Filter struct {
 }
 
 func (f Filter) match(p Piece) bool {
-	all := fold(strings.Join([]string{p.Name, p.Type, p.Color, p.Weather, p.Occasion, p.Brand, p.Doubt}, " "))
+	all := fold(strings.Join([]string{p.Name, p.Type, p.Color, p.Weather, p.Occasion, p.Brand, p.Doubt, p.LinkText}, " "))
 	for _, word := range strings.Fields(fold(f.Text)) {
 		if !strings.Contains(all, word) {
 			return false

@@ -29,7 +29,7 @@ Arquitetura hexagonal: `inbound` e `outbound` dependem de `domain`, nunca o cont
 | `CLOSET_ACCESS_TEAM_DOMAIN` | – | `https://<equipe>.cloudflareaccess.com` |
 | `CLOSET_ACCESS_AUD` | – | AUD da aplicação no Cloudflare Access |
 | `CLOSET_MCP_ADDR` | `127.0.0.1:8081` (`:8081` no Docker) | endereço do MCP |
-| `CLOSET_DATA_DIR` | `data` (`/data` no Docker) | onde ficam as fotos |
+| `CLOSET_DATA_DIR` | `data` (`/data` no Docker) | onde ficam o banco e as fotos |
 | `CLOSET_UPLOAD_LINKS` | desligado | `1` ativa links de upload de uso único |
 | `CLOSET_PUBLIC_URL` | `http://127.0.0.1:8081` | base dos links de upload |
 

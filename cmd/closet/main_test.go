@@ -253,13 +253,15 @@ func TestPieceTools(t *testing.T) {
 		t.Errorf("a new closet has %v pieces", got)
 	}
 	id := field(t, call(t, s, "salvar_foto", map[string]any{"imagem_base64": base64.StdEncoding.EncodeToString(photo(t))}), "foto_id")
-	added := ok("adicionar_peca", map[string]any{"peca": "Tricô", "tipo": "Blusa", "cor": "azul", "fotos": []string{id}})
+	added := ok("adicionar_peca", map[string]any{"peca": "Tricô", "tipo": "Blusa", "cor": "azul", "fotos": []string{id},
+		"link": "https://loja.example/x", "link_texto": "Loja"})
 	n := added["depois"].(map[string]any)["n"]
 	if added["quem"] != "ela@example.com" {
 		t.Errorf("author = %v", added["quem"])
 	}
-	edited := ok("editar_peca", map[string]any{"n": n, "cor": "verde"})
-	if p := edited["depois"].(map[string]any); p["cor"] != "verde" || p["tipo"] != "Blusa" || len(p["fotos"].([]any)) != 1 {
+	edited := ok("editar_peca", map[string]any{"n": n, "cor": "verde", "link_texto": "Loja · €20"})
+	if p := edited["depois"].(map[string]any); p["cor"] != "verde" || p["tipo"] != "Blusa" || len(p["fotos"].([]any)) != 1 ||
+		p["link"] != "https://loja.example/x" || p["link_texto"] != "Loja · €20" {
 		t.Errorf("after edit: %v", p)
 	}
 	removed := ok("remover_peca", map[string]any{"n": n})

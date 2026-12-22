@@ -20,6 +20,8 @@ type (
 		Occasion string   `json:"ocasiao"`
 		Brand    string   `json:"marca"`
 		Doubt    string   `json:"conferir" jsonschema:"dúvida ainda em aberto sobre a peça"`
+		Link     string   `json:"link" jsonschema:"endereço da peça na loja"`
+		LinkText string   `json:"link_texto" jsonschema:"texto do link, como loja e preço"`
 		Photos   []string `json:"fotos" jsonschema:"foto_id de cada foto"`
 		Removed  bool     `json:"removida"`
 	}
@@ -51,6 +53,8 @@ type (
 		Occasion string   `json:"ocasiao,omitempty" jsonschema:"por exemplo: Home office, básico; vários separados por vírgula"`
 		Brand    string   `json:"marca,omitempty"`
 		Doubt    string   `json:"conferir,omitempty" jsonschema:"dúvida que ficou em aberto; vazio se não há"`
+		Link     string   `json:"link,omitempty" jsonschema:"endereço completo da peça na loja, com https://"`
+		LinkText string   `json:"link_texto,omitempty" jsonschema:"texto do link, por exemplo: Zara · €29,95"`
 		Photos   []string `json:"fotos,omitempty" jsonschema:"foto_id das fotos já enviadas"`
 	}
 	editInput struct {
@@ -62,6 +66,8 @@ type (
 		Occasion     *string  `json:"ocasiao,omitempty"`
 		Brand        *string  `json:"marca,omitempty"`
 		Doubt        *string  `json:"conferir,omitempty" jsonschema:"texto vazio quando a dúvida for resolvida"`
+		Link         *string  `json:"link,omitempty" jsonschema:"endereço completo da peça na loja, com https://; vazio apaga também o link_texto"`
+		LinkText     *string  `json:"link_texto,omitempty" jsonschema:"texto do link, por exemplo: Zara · €29,95"`
 		AddPhotos    []string `json:"adicionar_fotos,omitempty" jsonschema:"foto_id a acrescentar"`
 		RemovePhotos []string `json:"retirar_fotos,omitempty" jsonschema:"foto_id a retirar da peça"`
 	}
@@ -123,7 +129,7 @@ func addPieceTools(s *sdk.Server, cfg Config) {
 	}, func(ctx context.Context, req *sdk.CallToolRequest, in addInput) (*sdk.CallToolResult, change, error) {
 		return done(cfg.Closet.Add(ctx, account(req), domain.Piece{
 			Name: in.Name, Type: in.Type, Color: in.Color, Weather: in.Weather, Occasion: in.Occasion,
-			Brand: in.Brand, Doubt: in.Doubt, Photos: in.Photos,
+			Brand: in.Brand, Doubt: in.Doubt, Link: in.Link, LinkText: in.LinkText, Photos: in.Photos,
 		}))
 	})
 
@@ -133,7 +139,7 @@ func addPieceTools(s *sdk.Server, cfg Config) {
 	}, func(ctx context.Context, req *sdk.CallToolRequest, in editInput) (*sdk.CallToolResult, change, error) {
 		return done(cfg.Closet.Edit(ctx, account(req), in.N, domain.Edit{
 			Name: in.Name, Type: in.Type, Color: in.Color, Weather: in.Weather, Occasion: in.Occasion,
-			Brand: in.Brand, Doubt: in.Doubt, AddPhotos: in.AddPhotos, RemovePhotos: in.RemovePhotos,
+			Brand: in.Brand, Doubt: in.Doubt, Link: in.Link, LinkText: in.LinkText, AddPhotos: in.AddPhotos, RemovePhotos: in.RemovePhotos,
 		}))
 	})
 
@@ -179,7 +185,7 @@ func account(req *sdk.CallToolRequest) string {
 
 // publicErrors carry messages written for the person.
 var publicErrors = []error{
-	domain.ErrPieceNotFound, domain.ErrNoChange, domain.ErrNoName, domain.ErrTextTooLong, domain.ErrTooManyPhotos,
+	domain.ErrPieceNotFound, domain.ErrNoChange, domain.ErrNoName, domain.ErrTextTooLong, domain.ErrBadLink, domain.ErrTooManyPhotos,
 	domain.ErrChangeNotFound, domain.ErrConflict,
 	domain.ErrPhotoUnsupported, domain.ErrPhotoTooLarge, domain.ErrPhotoNotFound,
 }

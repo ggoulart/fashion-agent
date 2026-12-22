@@ -1,6 +1,7 @@
 package sqlite
 
 import (
+	"database/sql"
 	"errors"
 	"path/filepath"
 	"reflect"
@@ -38,7 +39,7 @@ func TestEverythingSurvivesReopening(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "closet.db")
 	s := open(t, path)
 	added := create(t, s, domain.Piece{Name: "'); DROP TABLE pieces; --", Type: "t", Color: "c", Weather: "w",
-		Occasion: "o", Brand: "b", Doubt: "d", Photos: []string{"x", "y"}})
+		Occasion: "o", Brand: "b", Doubt: "d", Link: "https://loja.example/x", LinkText: "Loja", Photos: []string{"x", "y"}})
 	edited, err := s.Update(t.Context(), added.After.N, func(p domain.Piece) (domain.Change, error) {
 		if !reflect.DeepEqual(p, added.After) {
 			t.Errorf("current piece = %+v, want %+v", p, added.After)
@@ -97,6 +98,36 @@ func TestRefusedUpdateChangesNothing(t *testing.T) {
 	h, _ := s.History(t.Context(), 0, 10)
 	if len(ps) != 1 || ps[0].Name != "Saia" || len(h) != 1 {
 		t.Errorf("pieces %+v, history %+v", ps, h)
+	}
+}
+
+func TestVersion1IsMigratedKeepingItsData(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "closet.db")
+	raw, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const old = `{"n":1,"name":"Saia","type":"","color":"","weather":"","occasion":"","brand":"","doubt":"","photos":["x"],"removed":false}`
+	if _, err := raw.Exec(migrations[0] + `
+		INSERT INTO pieces VALUES (1,'Saia','','','','','','','["x"]',0);
+		INSERT INTO changes VALUES (1,1,'2026-12-22T00:00:00Z','ela','adicionou',NULL,'` + old + `');
+		PRAGMA user_version = 1;`); err != nil {
+		t.Fatal(err)
+	}
+	raw.Close()
+
+	want := domain.Piece{N: 1, Name: "Saia", Photos: []string{"x"}}
+	for range 2 { // the second time there is nothing left to migrate
+		s := open(t, path)
+		ps, err := s.List(t.Context(), false)
+		if err != nil || !reflect.DeepEqual(ps, []domain.Piece{want}) {
+			t.Fatalf("pieces = %+v, %v", ps, err)
+		}
+		// Undo compares these two, so the old history must read the same.
+		if c, err := s.FindChange(t.Context(), 1); err != nil || !reflect.DeepEqual(c.After, want) {
+			t.Fatalf("change = %+v, %v", c, err)
+		}
+		s.Close()
 	}
 }
 

@@ -19,7 +19,9 @@ type Store struct{ db *sql.DB }
 
 var _ domain.Pieces = (*Store)(nil)
 
-const schema = `
+// migrations[i] takes the database from version i to i+1. Never change one that
+// has been released: add another.
+var migrations = []string{`
 CREATE TABLE pieces (
 	n        INTEGER PRIMARY KEY AUTOINCREMENT,
 	name     TEXT NOT NULL,
@@ -41,8 +43,12 @@ CREATE TABLE changes (
 	before    TEXT, -- JSON piece, NULL on creation
 	after     TEXT NOT NULL
 ) STRICT;
-CREATE INDEX changes_by_piece ON changes(n, id);
-PRAGMA user_version = 1;`
+CREATE INDEX changes_by_piece ON changes(n, id);`,
+
+	`
+ALTER TABLE pieces ADD COLUMN link TEXT NOT NULL DEFAULT '';
+ALTER TABLE pieces ADD COLUMN link_text TEXT NOT NULL DEFAULT '';`,
+}
 
 // piece fixes the JSON written to the history, whatever happens to the
 // domain's names. Its fields must match domain.Piece.
@@ -55,6 +61,8 @@ type piece struct {
 	Occasion string   `json:"occasion"`
 	Brand    string   `json:"brand"`
 	Doubt    string   `json:"doubt"`
+	Link     string   `json:"link"`
+	LinkText string   `json:"link_text"`
 	Photos   []string `json:"photos"`
 	Removed  bool     `json:"removed"`
 }
@@ -90,19 +98,21 @@ func (s *Store) migrate() error {
 		if err := tx.QueryRow("PRAGMA user_version").Scan(&v); err != nil {
 			return err
 		}
-		switch v {
-		case 0:
-			_, err := tx.Exec(schema)
-			return err
-		case 1:
-			return nil
+		if v > len(migrations) {
+			return fmt.Errorf("database version %d is newer than this program", v)
 		}
-		return fmt.Errorf("database version %d is newer than this program", v)
+		for ; v < len(migrations); v++ {
+			if _, err := tx.Exec(migrations[v]); err != nil {
+				return fmt.Errorf("migrate to version %d: %w", v+1, err)
+			}
+		}
+		_, err := tx.Exec(fmt.Sprintf("PRAGMA user_version = %d", v))
+		return err
 	})
 }
 
 const (
-	selectPieces  = "SELECT n, name, type, color, weather, occasion, brand, doubt, photos, removed FROM pieces"
+	selectPieces  = "SELECT n, name, type, color, weather, occasion, brand, doubt, link, link_text, photos, removed FROM pieces"
 	selectChanges = "SELECT id, at, who, action, before, after FROM changes"
 )
 
@@ -128,8 +138,8 @@ func (s *Store) Create(ctx context.Context, c domain.Change) (domain.Change, err
 	err := s.tx(ctx, func(tx *sql.Tx) error {
 		p := c.After
 		res, err := tx.ExecContext(ctx, `INSERT INTO pieces
-			(name, type, color, weather, occasion, brand, doubt, photos, removed) VALUES (?,?,?,?,?,?,?,?,?)`,
-			p.Name, p.Type, p.Color, p.Weather, p.Occasion, p.Brand, p.Doubt, toJSON(p.Photos), p.Removed)
+			(name, type, color, weather, occasion, brand, doubt, link, link_text, photos, removed) VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
+			p.Name, p.Type, p.Color, p.Weather, p.Occasion, p.Brand, p.Doubt, p.Link, p.LinkText, toJSON(p.Photos), p.Removed)
 		if err != nil {
 			return err
 		}
@@ -154,8 +164,8 @@ func (s *Store) Update(ctx context.Context, n int64, decide func(domain.Piece) (
 		}
 		p := c.After
 		if _, err := tx.ExecContext(ctx, `UPDATE pieces SET name=?, type=?, color=?, weather=?, occasion=?, brand=?,
-			doubt=?, photos=?, removed=? WHERE n=?`,
-			p.Name, p.Type, p.Color, p.Weather, p.Occasion, p.Brand, p.Doubt, toJSON(p.Photos), p.Removed, n); err != nil {
+			doubt=?, link=?, link_text=?, photos=?, removed=? WHERE n=?`,
+			p.Name, p.Type, p.Color, p.Weather, p.Occasion, p.Brand, p.Doubt, p.Link, p.LinkText, toJSON(p.Photos), p.Removed, n); err != nil {
 			return err
 		}
 		return record(ctx, tx, &c)
@@ -209,7 +219,7 @@ func collect[T any](rows *sql.Rows, err error, scan func(scanner) (T, error)) ([
 
 func scanPiece(r scanner) (p domain.Piece, err error) {
 	var photos string
-	if err = r.Scan(&p.N, &p.Name, &p.Type, &p.Color, &p.Weather, &p.Occasion, &p.Brand, &p.Doubt, &photos, &p.Removed); err != nil {
+	if err = r.Scan(&p.N, &p.Name, &p.Type, &p.Color, &p.Weather, &p.Occasion, &p.Brand, &p.Doubt, &p.Link, &p.LinkText, &photos, &p.Removed); err != nil {
 		return p, err
 	}
 	return p, json.Unmarshal([]byte(photos), &p.Photos)
