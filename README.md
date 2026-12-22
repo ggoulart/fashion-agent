@@ -1,0 +1,33 @@
+# fashion-agent
+
+O closet: um guarda-roupa digital com site interno e um agente no app do Claude.
+Por enquanto só existe o **servidor MCP de teste**; site e banco de dados vêm depois.
+
+## Rodar no Mac
+
+    CLOSET_INSECURE_NO_AUTH=1 go run ./cmd/closet
+    go test -race ./...
+
+O endpoint fica em `http://127.0.0.1:8081/mcp`. Sem login, só aceita endereço local.
+
+## Configuração
+
+| Variável | Padrão | Uso |
+|---|---|---|
+| `CLOSET_ACCESS_TEAM_DOMAIN` | – | `https://<equipe>.cloudflareaccess.com` |
+| `CLOSET_ACCESS_AUD` | – | AUD da aplicação no Cloudflare Access |
+| `CLOSET_MCP_ADDR` | `127.0.0.1:8081` (`:8081` no Docker) | endereço do MCP |
+| `CLOSET_DATA_DIR` | `data` (`/data` no Docker) | onde ficam as fotos |
+| `CLOSET_UPLOAD_LINKS` | desligado | `1` ativa links de upload de uso único |
+| `CLOSET_PUBLIC_URL` | `http://127.0.0.1:8081` | base dos links de upload |
+
+Os links de upload (`/upload/...`) funcionam sem login, então o Access precisa de uma
+exceção só para esse caminho. Mantenha desligado se não for usar.
+
+## Ações do agente
+
+`ping`, `listar_pecas` (exemplos fictícios), `adicionar_foto` (abre a caixa de foto),
+`salvar_foto` (só a caixa usa), `ver_foto` e, se ativado, `criar_link_upload`.
+
+A caixa embute o cliente oficial `@modelcontextprotocol/ext-apps` 1.7.5 (MIT), em
+`internal/mcp/ui/vendor`.

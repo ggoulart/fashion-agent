@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Adicionar foto</title>
+<style>
+  body { font: 16px/1.4 var(--font-sans, system-ui, sans-serif); margin: 0; padding: 16px; color: var(--color-text-primary, CanvasText); }
+  label, button { box-sizing: border-box; display: block; width: 100%; min-height: 48px; padding: 12px; border-radius: 12px; font: inherit; font-weight: 600; text-align: center; cursor: pointer; }
+  label { border: 2px dashed #8a3b52; }
+  label:focus-within { outline: 3px solid #8a3b5266; }
+  button { border: 0; margin-top: 12px; background: #8a3b52; color: #fff; }
+  button:disabled { opacity: .5; cursor: default; }
+  input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+  canvas { display: block; max-width: 100%; max-height: 260px; margin: 12px auto 0; border-radius: 12px; }
+  #status { margin: 12px 0 0; min-height: 1.4em; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<label id="pick">Escolher foto da peça<input id="file" type="file" accept="image/*"></label>
+<canvas id="preview" hidden></canvas>
+<button id="send" hidden>Enviar foto</button>
+<p id="status" role="status">Conectando…</p>
+
+<script type="module">/*EXT_APPS*/</script>
+<script type="module">
+const $ = (id) => document.getElementById(id);
+const say = (t) => { $("status").textContent = t; };
+const MAX_SIDE = 1280;
+const app = new globalThis.McpApp({ name: "Closet", version: "0.1.0" });
+
+// Shrinks the photo and turns whatever the phone can open (HEIC included) into JPEG.
+async function draw(file) {
+  const bmp = await createImageBitmap(file, { imageOrientation: "from-image" });
+  const k = Math.min(1, MAX_SIDE / Math.max(bmp.width, bmp.height));
+  const c = $("preview");
+  c.width = Math.max(1, Math.round(bmp.width * k));
+  c.height = Math.max(1, Math.round(bmp.height * k));
+  const g = c.getContext("2d");
+  g.fillStyle = "#fff";
+  g.fillRect(0, 0, c.width, c.height);
+  g.drawImage(bmp, 0, 0, c.width, c.height);
+  bmp.close();
+}
+
+$("file").onchange = async () => {
+  const file = $("file").files[0];
+  if (!file) return;
+  $("send").hidden = true;
+  say("Preparando a foto…");
+  try {
+    await draw(file);
+    $("preview").hidden = $("send").hidden = false;
+    say("");
+  } catch (e) {
+    $("preview").hidden = true;
+    say("Não consegui abrir essa imagem. Tente uma foto em JPEG ou PNG.");
+  }
+};
+
+$("send").onclick = async () => {
+  $("send").disabled = $("file").disabled = true;
+  say("Enviando…");
+  let id;
+  try {
+    const imagem_base64 = $("preview").toDataURL("image/jpeg", 0.85).split(",")[1];
+    const r = await app.callServerTool({ name: "salvar_foto", arguments: { imagem_base64 } });
+    id = r.structuredContent?.foto_id;
+    if (r.isError || !id) throw new Error(r.content?.[0]?.text ?? "resposta inesperada");
+  } catch (e) {
+    say("Não foi possível enviar: " + e.message);
+    $("send").disabled = $("file").disabled = false;
+    return;
+  }
+  $("send").hidden = $("pick").hidden = true;
+  say("Foto enviada!");
+  const text = `Enviei a foto da peça (foto_id: ${id}). Veja a foto e sugira a classificação.`;
+  try {
+    const r = await app.sendMessage({ role: "user", content: [{ type: "text", text }] });
+    if (r?.isError) throw new Error();
+  } catch (e) {
+    say(`Foto enviada! Agora escreva ao Claude: "veja a foto ${id}".`);
+  }
+};
+
+try {
+  await app.connect();
+  say("");
+} catch (e) {
+  say("Não foi possível conectar ao Claude: " + e.message);
+}
+</script>
+</body>
+</html>

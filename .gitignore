@@ -1,0 +1,17 @@
+# Dados reais e fotos: nunca no git
+/data/
+
+# Segredos
+.env
+.env.*
+!.env.example
+
+# Binários e saída de testes
+/closet
+*.test
+*.out
+
+# Editor e sistema
+.idea/
+.vscode/
+.DS_Store

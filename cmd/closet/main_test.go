@@ -1,0 +1,305 @@
+package main
+
+import (
+	"bytes"
+	"crypto/rand"
+	"crypto/rsa"
+	"encoding/base64"
+	"encoding/json"
+	"image"
+	"image/jpeg"
+	"io"
+	"log/slog"
+	"mime/multipart"
+	"net/http"
+	"net/http/httptest"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/ggoulart/fashion-agent/internal/photos"
+	"github.com/go-jose/go-jose/v4"
+	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
+)
+
+const aud = "aud-do-closet"
+
+type access struct {
+	*httptest.Server
+	key *rsa.PrivateKey
+}
+
+// fakeAccess serves signing keys the way Cloudflare Access does.
+func fakeAccess(t *testing.T) *access {
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mux := http.NewServeMux()
+	mux.HandleFunc("/cdn-cgi/access/certs", func(w http.ResponseWriter, _ *http.Request) {
+		json.NewEncoder(w).Encode(jose.JSONWebKeySet{Keys: []jose.JSONWebKey{
+			{Key: &key.PublicKey, KeyID: "k1", Algorithm: "RS256", Use: "sig"},
+		}})
+	})
+	s := httptest.NewServer(mux)
+	t.Cleanup(s.Close)
+	return &access{s, key}
+}
+
+func (a *access) token(t *testing.T, key *rsa.PrivateKey, change map[string]any) string {
+	t.Helper()
+	claims := map[string]any{
+		"iss": a.URL, "aud": []string{aud}, "sub": "u1", "email": "ela@example.com",
+		"iat": time.Now().Unix(), "exp": time.Now().Add(time.Hour).Unix(),
+	}
+	for k, v := range change {
+		if v == nil {
+			delete(claims, k)
+		} else {
+			claims[k] = v
+		}
+	}
+	signer, err := jose.NewSigner(jose.SigningKey{Algorithm: jose.RS256, Key: jose.JSONWebKey{Key: key, KeyID: "k1"}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	payload, _ := json.Marshal(claims)
+	obj, err := signer.Sign(payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, _ := obj.CompactSerialize()
+	return s
+}
+
+func start(t *testing.T, cfg config) *httptest.Server {
+	t.Helper()
+	store, err := photos.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { store.Close() })
+	srv := httptest.NewUnstartedServer(nil)
+	cfg.publicURL = "http://" + srv.Listener.Addr().String()
+	h, err := newMux(t.Context(), cfg, store, slog.New(slog.DiscardHandler))
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv.Config.Handler = h
+	srv.Start()
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+type withHeader struct{ name, value string }
+
+func (h withHeader) RoundTrip(r *http.Request) (*http.Response, error) {
+	r = r.Clone(r.Context())
+	if h.value != "" {
+		r.Header.Set(h.name, h.value)
+	}
+	return http.DefaultTransport.RoundTrip(r)
+}
+
+func connect(t *testing.T, url string, rt http.RoundTripper) *sdk.ClientSession {
+	t.Helper()
+	c := sdk.NewClient(&sdk.Implementation{Name: "test", Version: "1"}, nil)
+	s, err := c.Connect(t.Context(), &sdk.StreamableClientTransport{Endpoint: url + "/mcp", HTTPClient: &http.Client{Transport: rt}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { s.Close() })
+	return s
+}
+
+func call(t *testing.T, s *sdk.ClientSession, name string, args map[string]any) *sdk.CallToolResult {
+	t.Helper()
+	r, err := s.CallTool(t.Context(), &sdk.CallToolParams{Name: name, Arguments: args})
+	if err != nil {
+		t.Fatalf("%s: %v", name, err)
+	}
+	return r
+}
+
+func field(t *testing.T, r *sdk.CallToolResult, name string) string {
+	t.Helper()
+	m, _ := r.StructuredContent.(map[string]any)
+	v, _ := m[name].(string)
+	if r.IsError || v == "" {
+		t.Fatalf("no %s in %+v", name, r)
+	}
+	return v
+}
+
+func photo(t *testing.T) []byte {
+	var b bytes.Buffer
+	if err := jpeg.Encode(&b, image.NewGray(image.Rect(0, 0, 30, 20)), nil); err != nil {
+		t.Fatal(err)
+	}
+	return b.Bytes()
+}
+
+func TestLoginIsRequired(t *testing.T) {
+	a := fakeAccess(t)
+	srv := start(t, config{teamDomain: a.URL, aud: aud})
+	other, _ := rsa.GenerateKey(rand.Reader, 2048)
+
+	good := a.token(t, a.key, nil)
+	for name, tc := range map[string]struct {
+		header, value string
+		want          int
+	}{
+		"valid":                     {"Cf-Access-Jwt-Assertion", good, 200},
+		"missing":                   {"X", "", 401},
+		"garbage":                   {"Cf-Access-Jwt-Assertion", "abc", 401},
+		"expired":                   {"Cf-Access-Jwt-Assertion", a.token(t, a.key, map[string]any{"exp": time.Now().Add(-time.Hour).Unix()}), 401},
+		"not yet valid":             {"Cf-Access-Jwt-Assertion", a.token(t, a.key, map[string]any{"nbf": time.Now().Add(time.Hour).Unix()}), 401},
+		"another app":               {"Cf-Access-Jwt-Assertion", a.token(t, a.key, map[string]any{"aud": []string{"immich"}}), 401},
+		"another team":              {"Cf-Access-Jwt-Assertion", a.token(t, a.key, map[string]any{"iss": "https://x.cloudflareaccess.com"}), 401},
+		"forged signature":          {"Cf-Access-Jwt-Assertion", a.token(t, other, nil), 401},
+		"service token":             {"Cf-Access-Jwt-Assertion", a.token(t, a.key, map[string]any{"email": nil}), 401},
+		"valid but in wrong header": {"Authorization", "Bearer " + good, 401},
+	} {
+		req, _ := http.NewRequest("POST", srv.URL+"/mcp", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}`))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Accept", "application/json, text/event-stream")
+		req.Header.Set(tc.header, tc.value)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, _ := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		if resp.StatusCode != tc.want {
+			t.Errorf("%s: status %d, want %d (%s)", name, resp.StatusCode, tc.want, body)
+		}
+	}
+}
+
+func TestPhotoBoxFlow(t *testing.T) {
+	a := fakeAccess(t)
+	srv := start(t, config{teamDomain: a.URL, aud: aud})
+	s := connect(t, srv.URL, withHeader{"Cf-Access-Jwt-Assertion", a.token(t, a.key, nil)})
+
+	if got := call(t, s, "ping", nil).Content[0].(*sdk.TextContent).Text; !strings.Contains(got, "ela@example.com") {
+		t.Errorf("ping = %q", got)
+	}
+	if m, _ := call(t, s, "listar_pecas", nil).StructuredContent.(map[string]any); len(m["pecas"].([]any)) != 4 {
+		t.Errorf("pecas = %v", m)
+	}
+
+	tools, err := s.ListTools(t.Context(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var uri string
+	for _, tool := range tools.Tools {
+		ui, _ := tool.Meta["ui"].(map[string]any)
+		switch tool.Name {
+		case "adicionar_foto":
+			uri, _ = ui["resourceUri"].(string)
+		case "salvar_foto":
+			if v, _ := ui["visibility"].([]any); !slices.Equal(v, []any{"app"}) {
+				t.Errorf("salvar_foto visibility = %v", v)
+			}
+		case "criar_link_upload":
+			t.Error("upload links must be off by default")
+		}
+	}
+	res, err := s.ReadResource(t.Context(), &sdk.ReadResourceParams{URI: uri})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c := res.Contents[0]; c.MIMEType != "text/html;profile=mcp-app" || !strings.Contains(c.Text, "globalThis.McpApp=") {
+		t.Error("photo box resource is wrong")
+	}
+
+	id := field(t, call(t, s, "salvar_foto", map[string]any{"imagem_base64": base64.StdEncoding.EncodeToString(photo(t))}), "foto_id")
+	img, ok := call(t, s, "ver_foto", map[string]any{"foto_id": id}).Content[0].(*sdk.ImageContent)
+	if !ok || img.MIMEType != "image/jpeg" || len(img.Data) == 0 {
+		t.Error("ver_foto returned no image")
+	}
+	for _, args := range []map[string]any{{"imagem_base64": "b2k="}, {"imagem_base64": "%%"}} {
+		if !call(t, s, "salvar_foto", args).IsError {
+			t.Errorf("accepted %v", args)
+		}
+	}
+	if !call(t, s, "ver_foto", map[string]any{"foto_id": "../../etc/passwd"}).IsError {
+		t.Error("path traversal accepted")
+	}
+}
+
+func post(t *testing.T, url string, content []byte) int {
+	t.Helper()
+	var b bytes.Buffer
+	mw := multipart.NewWriter(&b)
+	p, _ := mw.CreateFormFile("foto", "x.jpg")
+	p.Write(content)
+	mw.Close()
+	resp, err := http.Post(url, mw.FormDataContentType(), &b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	return resp.StatusCode
+}
+
+func TestUploadLinks(t *testing.T) {
+	a := fakeAccess(t)
+	hdr := withHeader{"Cf-Access-Jwt-Assertion", a.token(t, a.key, nil)}
+
+	off := start(t, config{teamDomain: a.URL, aud: aud})
+	if got := post(t, off.URL+"/upload/"+photos.NewID(), photo(t)); got != 404 {
+		t.Errorf("disabled: status %d", got)
+	}
+
+	srv := start(t, config{teamDomain: a.URL, aud: aud, uploads: true})
+	s := connect(t, srv.URL, hdr)
+	link := call(t, s, "criar_link_upload", nil)
+	url, id := field(t, link, "url"), field(t, link, "foto_id")
+
+	if got := post(t, srv.URL+"/upload/"+photos.NewID(), photo(t)); got != 404 {
+		t.Errorf("made-up link: status %d", got)
+	}
+	if got := post(t, url, []byte("not a photo")); got != 400 {
+		t.Errorf("not a photo: status %d", got)
+	}
+	if got := post(t, url, photo(t)); got != 201 {
+		t.Errorf("retry with a photo: status %d", got)
+	}
+	if got := post(t, url, photo(t)); got != 404 {
+		t.Errorf("second use: status %d", got)
+	}
+	if call(t, s, "ver_foto", map[string]any{"foto_id": id}).IsError {
+		t.Error("uploaded photo not readable")
+	}
+}
+
+func TestConfigFailsClosed(t *testing.T) {
+	env := func(kv ...string) func(string) string {
+		return func(k string) string {
+			for i := 0; i < len(kv); i += 2 {
+				if kv[i] == k {
+					return kv[i+1]
+				}
+			}
+			return ""
+		}
+	}
+	bad := map[string]func(string) string{
+		"nothing set":        env(),
+		"no aud":             env("CLOSET_ACCESS_TEAM_DOMAIN", "https://t.cloudflareaccess.com"),
+		"plain http":         env("CLOSET_ACCESS_TEAM_DOMAIN", "http://t.cloudflareaccess.com", "CLOSET_ACCESS_AUD", "x"),
+		"open to everyone":   env("CLOSET_INSECURE_NO_AUTH", "1", "CLOSET_MCP_ADDR", ":8081"),
+		"open to everyone 2": env("CLOSET_INSECURE_NO_AUTH", "1", "CLOSET_MCP_ADDR", "0.0.0.0:8081"),
+	}
+	for name, get := range bad {
+		if _, err := loadConfig(get); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+	if _, err := loadConfig(env("CLOSET_INSECURE_NO_AUTH", "1")); err != nil {
+		t.Error(err)
+	}
+}

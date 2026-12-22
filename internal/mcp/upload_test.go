@@ -1,0 +1,24 @@
+package mcp
+
+import (
+	"testing"
+	"time"
+)
+
+func TestTicketsExpire(t *testing.T) {
+	now := time.Now()
+	u := NewUploads("https://x/", nil, nil)
+	u.now = func() time.Time { return now }
+	link, err := u.create()
+	if err != nil {
+		t.Fatal(err)
+	}
+	token := link.URL[len("https://x/upload/"):]
+	if !u.valid(token) {
+		t.Fatal("fresh link refused")
+	}
+	now = now.Add(uploadTTL + time.Second)
+	if _, ok := u.take(token); ok || u.valid(token) {
+		t.Error("expired link accepted")
+	}
+}
