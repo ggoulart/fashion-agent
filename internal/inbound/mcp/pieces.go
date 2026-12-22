@@ -12,18 +12,18 @@ import (
 // type must keep its fields, in the same order.
 type (
 	piece struct {
-		N        int64    `json:"n"`
-		Name     string   `json:"peca"`
-		Type     string   `json:"tipo"`
-		Color    string   `json:"cor"`
-		Weather  string   `json:"temp"`
-		Occasion string   `json:"ocasiao"`
-		Brand    string   `json:"marca"`
-		Doubt    string   `json:"conferir" jsonschema:"dúvida ainda em aberto sobre a peça"`
-		Link     string   `json:"link" jsonschema:"endereço da peça na loja"`
-		LinkText string   `json:"link_texto" jsonschema:"texto do link, como loja e preço"`
-		Photos   []string `json:"fotos" jsonschema:"foto_id de cada foto"`
-		Removed  bool     `json:"removida"`
+		N         int64    `json:"n"`
+		Name      string   `json:"peca"`
+		Type      string   `json:"tipo"`
+		Colors    []string `json:"cores"`
+		Weathers  []string `json:"temperaturas"`
+		Occasions []string `json:"ocasioes"`
+		Brand     string   `json:"marca"`
+		Doubt     string   `json:"conferir" jsonschema:"dúvida ainda em aberto sobre a peça"`
+		Link      string   `json:"link" jsonschema:"endereço da peça na loja"`
+		LinkText  string   `json:"link_texto" jsonschema:"texto do link, como loja e preço"`
+		Photos    []string `json:"fotos" jsonschema:"foto_id de cada foto"`
+		Removed   bool     `json:"removida"`
 	}
 	change struct {
 		ID     int64  `json:"mudanca_id"`
@@ -46,24 +46,24 @@ type (
 		Pieces []piece `json:"pecas"`
 	}
 	addInput struct {
-		Name     string   `json:"peca" jsonschema:"nome curto da peça, por exemplo: Calça jeans reta"`
-		Type     string   `json:"tipo" jsonschema:"categoria, por exemplo: Blusa, Calça, Vestido, Casaco"`
-		Color    string   `json:"cor,omitempty"`
-		Weather  string   `json:"temp,omitempty" jsonschema:"Calor, Meia estação ou Frio; vários separados por vírgula"`
-		Occasion string   `json:"ocasiao,omitempty" jsonschema:"por exemplo: Home office, básico; vários separados por vírgula"`
-		Brand    string   `json:"marca,omitempty"`
-		Doubt    string   `json:"conferir,omitempty" jsonschema:"dúvida que ficou em aberto; vazio se não há"`
-		Link     string   `json:"link,omitempty" jsonschema:"endereço completo da peça na loja, com https://"`
-		LinkText string   `json:"link_texto,omitempty" jsonschema:"texto do link, por exemplo: Zara · €29,95"`
-		Photos   []string `json:"fotos,omitempty" jsonschema:"foto_id das fotos já enviadas"`
+		Name      string   `json:"peca" jsonschema:"nome curto da peça, por exemplo: Calça jeans reta"`
+		Type      string   `json:"tipo" jsonschema:"categoria, por exemplo: Blusa, Calça, Vestido, Casaco"`
+		Colors    []string `json:"cores,omitempty" jsonschema:"uma cor por item, a principal primeiro; preto e branco são dois itens"`
+		Weathers  []string `json:"temperaturas,omitempty" jsonschema:"Calor, Meia estação, Frio ou Camada"`
+		Occasions []string `json:"ocasioes,omitempty" jsonschema:"por exemplo: Dia a dia, Home office, Formal, Designer, Fashion, Básico"`
+		Brand     string   `json:"marca,omitempty"`
+		Doubt     string   `json:"conferir,omitempty" jsonschema:"dúvida que ficou em aberto; vazio se não há"`
+		Link      string   `json:"link,omitempty" jsonschema:"endereço completo da peça na loja, com https://"`
+		LinkText  string   `json:"link_texto,omitempty" jsonschema:"texto do link, por exemplo: Zara · €29,95"`
+		Photos    []string `json:"fotos,omitempty" jsonschema:"foto_id das fotos já enviadas"`
 	}
 	editInput struct {
 		N            int64    `json:"n" jsonschema:"número da peça"`
 		Name         *string  `json:"peca,omitempty"`
 		Type         *string  `json:"tipo,omitempty"`
-		Color        *string  `json:"cor,omitempty"`
-		Weather      *string  `json:"temp,omitempty"`
-		Occasion     *string  `json:"ocasiao,omitempty"`
+		Colors       []string `json:"cores,omitempty" jsonschema:"a lista completa, que substitui a atual; uma cor por item, a principal primeiro"`
+		Weathers     []string `json:"temperaturas,omitempty" jsonschema:"a lista completa, que substitui a atual"`
+		Occasions    []string `json:"ocasioes,omitempty" jsonschema:"a lista completa, que substitui a atual"`
 		Brand        *string  `json:"marca,omitempty"`
 		Doubt        *string  `json:"conferir,omitempty" jsonschema:"texto vazio quando a dúvida for resolvida"`
 		Link         *string  `json:"link,omitempty" jsonschema:"endereço completo da peça na loja, com https://; vazio apaga também o link_texto"`
@@ -128,17 +128,17 @@ func addPieceTools(s *sdk.Server, cfg Config) {
 		Description: "Cadastra uma peça nova. Use depois que a pessoa confirmar a classificação.",
 	}, func(ctx context.Context, req *sdk.CallToolRequest, in addInput) (*sdk.CallToolResult, change, error) {
 		return done(cfg.Closet.Add(ctx, account(req), domain.Piece{
-			Name: in.Name, Type: in.Type, Color: in.Color, Weather: in.Weather, Occasion: in.Occasion,
+			Name: in.Name, Type: in.Type, Colors: in.Colors, Weathers: in.Weathers, Occasions: in.Occasions,
 			Brand: in.Brand, Doubt: in.Doubt, Link: in.Link, LinkText: in.LinkText, Photos: in.Photos,
 		}))
 	})
 
 	sdk.AddTool(s, &sdk.Tool{
 		Name: "editar_peca", Title: "Editar peça", Annotations: writes,
-		Description: "Altera uma peça. Envie só os campos que mudam; texto vazio apaga o campo.",
+		Description: "Altera uma peça. Envie só os campos que mudam; texto ou lista vazia apaga o campo. Prefira os tipos, cores e marcas que já existem.",
 	}, func(ctx context.Context, req *sdk.CallToolRequest, in editInput) (*sdk.CallToolResult, change, error) {
 		return done(cfg.Closet.Edit(ctx, account(req), in.N, domain.Edit{
-			Name: in.Name, Type: in.Type, Color: in.Color, Weather: in.Weather, Occasion: in.Occasion,
+			Name: in.Name, Type: in.Type, Colors: in.Colors, Weathers: in.Weathers, Occasions: in.Occasions,
 			Brand: in.Brand, Doubt: in.Doubt, Link: in.Link, LinkText: in.LinkText, AddPhotos: in.AddPhotos, RemovePhotos: in.RemovePhotos,
 		}))
 	})
@@ -185,7 +185,7 @@ func account(req *sdk.CallToolRequest) string {
 
 // publicErrors carry messages written for the person.
 var publicErrors = []error{
-	domain.ErrPieceNotFound, domain.ErrNoChange, domain.ErrNoName, domain.ErrTextTooLong, domain.ErrBadLink, domain.ErrTooManyPhotos,
+	domain.ErrPieceNotFound, domain.ErrNoChange, domain.ErrNoName, domain.ErrTextTooLong, domain.ErrBadLink, domain.ErrTooManyNames, domain.ErrTooManyPhotos,
 	domain.ErrChangeNotFound, domain.ErrConflict,
 	domain.ErrPhotoUnsupported, domain.ErrPhotoTooLarge, domain.ErrPhotoNotFound,
 }

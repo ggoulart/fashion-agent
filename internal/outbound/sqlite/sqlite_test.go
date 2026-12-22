@@ -38,8 +38,8 @@ func create(t *testing.T, s *Store, p domain.Piece) domain.Change {
 func TestEverythingSurvivesReopening(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "closet.db")
 	s := open(t, path)
-	added := create(t, s, domain.Piece{Name: "'); DROP TABLE pieces; --", Type: "t", Color: "c", Weather: "w",
-		Occasion: "o", Brand: "b", Doubt: "d", Link: "https://loja.example/x", LinkText: "Loja", Photos: []string{"x", "y"}})
+	added := create(t, s, domain.Piece{Name: "'); DROP TABLE pieces; --", Type: "t", Colors: []string{"c", "a"}, Weathers: []string{"w"},
+		Occasions: []string{"o", "b"}, Brand: "b", Doubt: "d", Link: "https://loja.example/x", LinkText: "Loja", Photos: []string{"x", "y"}})
 	edited, err := s.Update(t.Context(), added.After.N, func(p domain.Piece) (domain.Change, error) {
 		if !reflect.DeepEqual(p, added.After) {
 			t.Errorf("current piece = %+v, want %+v", p, added.After)
@@ -101,33 +101,81 @@ func TestRefusedUpdateChangesNothing(t *testing.T) {
 	}
 }
 
-func TestVersion1IsMigratedKeepingItsData(t *testing.T) {
+func TestTextColumnsBecomeCategories(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "closet.db")
 	raw, err := sql.Open("sqlite", path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	const old = `{"n":1,"name":"Saia","type":"","color":"","weather":"","occasion":"","brand":"","doubt":"","photos":["x"],"removed":false}`
-	if _, err := raw.Exec(migrations[0] + `
-		INSERT INTO pieces VALUES (1,'Saia','','','','','','','["x"]',0);
-		INSERT INTO changes VALUES (1,1,'2026-12-22T00:00:00Z','ela','adicionou',NULL,'` + old + `');
-		PRAGMA user_version = 1;`); err != nil {
+	raw.SetMaxOpenConns(1)
+	tx, err := raw.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range migrations[:2] {
+		if err := m(t.Context(), tx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// The history has a version 1 entry, still without the link.
+	if _, err := tx.Exec(`
+		INSERT INTO pieces VALUES (7,'Saia','saia','Preto e branco','Calor, meia estação','Fashion, dia a dia','Zara','d','["y","x"]',0,'https://a.example','A');
+		INSERT INTO pieces VALUES (9,'Meia','','','','','','','[]',1,'','');
+		INSERT INTO changes VALUES (1,7,'2026-12-22T00:00:00Z','ela','adicionou',NULL,
+			'{"n":7,"name":"Saia","type":"saia","color":"Preto","weather":"","occasion":"dia a dia","brand":"ZARA","doubt":"","photos":[],"removed":false}');
+		INSERT INTO changes VALUES (2,7,'2026-12-22T00:00:01Z','ela','editou',
+			'{"n":7,"name":"Saia","type":"saia","color":"Preto","weather":"","occasion":"dia a dia","brand":"ZARA","doubt":"","photos":[],"removed":false}',
+			'{"n":7,"name":"Saia","type":"saia","color":"Preto e branco","weather":"Calor, meia estação","occasion":"Fashion, dia a dia","brand":"Zara","doubt":"d","link":"https://a.example","link_text":"A","photos":["y","x"],"removed":false}');
+		PRAGMA user_version = 2;`); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(); err != nil {
 		t.Fatal(err)
 	}
 	raw.Close()
 
-	want := domain.Piece{N: 1, Name: "Saia", Photos: []string{"x"}}
+	first := domain.Piece{N: 7, Name: "Saia", Type: "saia", Colors: []string{"Preto"}, Weathers: []string{},
+		Occasions: []string{"Dia a dia"}, Brand: "Zara", Photos: []string{}}
+	now := domain.Piece{N: 7, Name: "Saia", Type: "saia", Colors: []string{"Preto", "Branco"}, Weathers: []string{"Calor", "Meia estação"},
+		Occasions: []string{"Fashion", "Dia a dia"}, Brand: "Zara", Doubt: "d", Link: "https://a.example", LinkText: "A", Photos: []string{"y", "x"}}
 	for range 2 { // the second time there is nothing left to migrate
 		s := open(t, path)
-		ps, err := s.List(t.Context(), false)
-		if err != nil || !reflect.DeepEqual(ps, []domain.Piece{want}) {
+		if ps, err := s.List(t.Context(), false); err != nil || !reflect.DeepEqual(ps, []domain.Piece{now}) {
 			t.Fatalf("pieces = %+v, %v", ps, err)
 		}
-		// Undo compares these two, so the old history must read the same.
-		if c, err := s.FindChange(t.Context(), 1); err != nil || !reflect.DeepEqual(c.After, want) {
+		if ps, err := s.List(t.Context(), true); err != nil || len(ps) != 1 || ps[0].N != 9 {
+			t.Fatalf("removed pieces = %+v, %v", ps, err)
+		}
+		// Undo compares the history with the piece, so both must read the same.
+		c, err := s.FindChange(t.Context(), 2)
+		if err != nil || !reflect.DeepEqual(c.After, now) || !reflect.DeepEqual(*c.Before, first) {
 			t.Fatalf("change = %+v, %v", c, err)
 		}
 		s.Close()
+	}
+	s := open(t, path)
+	if n := create(t, s, domain.Piece{Name: "Nova"}).After.N; n != 10 {
+		t.Errorf("next piece is %d, want 10", n)
+	}
+}
+
+func TestCategoriesKeepOneSpelling(t *testing.T) {
+	s := open(t, filepath.Join(t.TempDir(), "closet.db"))
+	create(t, s, domain.Piece{Name: "Saia", Type: "Saia", Colors: []string{"Preto"}, Brand: "Adidas"})
+	got := create(t, s, domain.Piece{Name: "Outra", Type: "SAIA", Colors: []string{"branco", "preto"}, Brand: "adidas"}).After
+	if got.Type != "Saia" || got.Brand != "Adidas" || !reflect.DeepEqual(got.Colors, []string{"branco", "Preto"}) {
+		t.Errorf("stored %+v", got)
+	}
+	_, err := s.Update(t.Context(), got.N, func(p domain.Piece) (domain.Change, error) {
+		after := p
+		after.Brand = "ADIDAS"
+		return domain.Change{Action: domain.Edited, Before: &p, After: after}, nil
+	})
+	if !errors.Is(err, domain.ErrNoChange) {
+		t.Errorf("another spelling of the same brand: %v", err)
+	}
+	if h, _ := s.History(t.Context(), 0, 10); len(h) != 2 {
+		t.Errorf("history has %d entries", len(h))
 	}
 }
 

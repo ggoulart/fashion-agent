@@ -10,10 +10,12 @@ import (
 type Pieces interface {
 	List(ctx context.Context, removed bool) ([]Piece, error)
 	// Create stores c.After as a new piece and records c, filling in c.After.N and c.ID.
+	// Like Update, it replaces each category by the spelling already in use, if any.
 	Create(ctx context.Context, c Change) (Change, error)
 	// Update calls decide with the current piece, then stores the After of the
 	// change it returns and records the change, filling in its ID. It is atomic:
 	// nothing else writes in between, and an error from decide changes nothing.
+	// It returns ErrNoChange if only the spelling of categories would change.
 	Update(ctx context.Context, n int64, decide func(Piece) (Change, error)) (Change, error)
 	// History returns the latest changes, newest first; n = 0 means every piece.
 	History(ctx context.Context, n int64, limit int) ([]Change, error)

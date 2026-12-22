@@ -112,20 +112,20 @@ func names(t *testing.T, c *Closet, f Filter) string {
 
 func TestEditChangesOnlyWhatWasGiven(t *testing.T) {
 	c := newCloset(t)
-	n := add(t, c, Piece{Name: "  Calça\n reta ", Color: "azul", Brand: "X", Photos: []string{"a", "a", "b"}}).After.N
-	color, brand := "preto", ""
-	ch, err := c.Edit(t.Context(), "ela", n, Edit{Color: &color, Brand: &brand, AddPhotos: []string{"c"}, RemovePhotos: []string{"a"}})
+	n := add(t, c, Piece{Name: "  Calça\n reta ", Colors: []string{"azul"}, Brand: "X", Photos: []string{"a", "a", "b"}}).After.N
+	color, brand := []string{"preto"}, ""
+	ch, err := c.Edit(t.Context(), "ela", n, Edit{Colors: color, Brand: &brand, AddPhotos: []string{"c"}, RemovePhotos: []string{"a"}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	p := ch.After
-	if p.Name != "Calça reta" || p.Color != "preto" || p.Brand != "" || strings.Join(p.Photos, "") != "bc" {
+	if p.Name != "Calça reta" || strings.Join(p.Colors, ",") != "Preto" || p.Brand != "" || strings.Join(p.Photos, "") != "bc" {
 		t.Errorf("after edit: %+v", p)
 	}
-	if ch.Before.Color != "azul" || strings.Join(ch.Before.Photos, "") != "ab" {
+	if strings.Join(ch.Before.Colors, ",") != "Azul" || strings.Join(ch.Before.Photos, "") != "ab" {
 		t.Errorf("history lost the old values: %+v", ch.Before)
 	}
-	if _, err := c.Edit(t.Context(), "ela", n, Edit{Color: &color}); !errors.Is(err, ErrNoChange) {
+	if _, err := c.Edit(t.Context(), "ela", n, Edit{Colors: color}); !errors.Is(err, ErrNoChange) {
 		t.Errorf("same value again: %v", err)
 	}
 	if _, err := c.Edit(t.Context(), "ela", n, Edit{AddPhotos: []string{"z"}}); !errors.Is(err, ErrPhotoNotFound) {
@@ -135,10 +135,10 @@ func TestEditChangesOnlyWhatWasGiven(t *testing.T) {
 
 func TestUndo(t *testing.T) {
 	c, ctx := newCloset(t), t.Context()
-	n := add(t, c, Piece{Name: "Blazer", Color: "azul"}).After.N
+	n := add(t, c, Piece{Name: "Blazer", Colors: []string{"Azul"}}).After.N
 	edit := func(color string) Change {
 		t.Helper()
-		ch, err := c.Edit(ctx, "ela", n, Edit{Color: &color})
+		ch, err := c.Edit(ctx, "ela", n, Edit{Colors: []string{color}})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -152,22 +152,22 @@ func TestUndo(t *testing.T) {
 		}
 		return ch
 	}
-	first, second := edit("preto"), edit("verde")
+	first, second := edit("Preto"), edit("Verde")
 
 	if _, err := c.Undo(ctx, "ela", first.ID); !errors.Is(err, ErrConflict) {
 		t.Errorf("undo under a newer change: %v", err)
 	}
-	if got := undo(second.ID).After.Color; got != "preto" {
+	if got := undo(second.ID).After.Colors[0]; got != "Preto" {
 		t.Errorf("after undoing the second edit: %q", got)
 	}
 	if _, err := c.Undo(ctx, "ela", second.ID); !errors.Is(err, ErrConflict) {
 		t.Errorf("undoing twice: %v", err)
 	}
 	back := undo(first.ID) // walking further back works
-	if back.After.Color != "azul" {
-		t.Errorf("after undoing the first edit: %q", back.After.Color)
+	if back.After.Colors[0] != "Azul" {
+		t.Errorf("after undoing the first edit: %q", back.After.Colors)
 	}
-	if got := undo(back.ID).After.Color; got != "preto" { // and so does redo
+	if got := undo(back.ID).After.Colors[0]; got != "Preto" { // and so does redo
 		t.Errorf("redo: %q", got)
 	}
 
@@ -202,8 +202,8 @@ func TestUndo(t *testing.T) {
 
 func TestSearch(t *testing.T) {
 	c := newCloset(t)
-	add(t, c, Piece{Name: "Tricô", Type: "Blusa", Color: "Azul-marinho", Weather: "Meia estação, frio", Occasion: "Home office, básico"})
-	add(t, c, Piece{Name: "Regata", Type: "Blusa", Color: "Preto", Weather: "Calor", Brand: "Fiveblu"})
+	add(t, c, Piece{Name: "Tricô", Type: "Blusa", Colors: []string{"Azul-marinho"}, Weathers: []string{"Meia estação", "Frio"}, Occasions: []string{"Home office"}})
+	add(t, c, Piece{Name: "Regata", Type: "Blusa", Colors: []string{"Preto"}, Weathers: []string{"Calor"}, Brand: "Fiveblu"})
 	for want, f := range map[string]Filter{
 		"Tricô":        {Weather: "meia-estacao"},
 		"Regata":       {Text: "BLUSA fiveblu"},
@@ -225,6 +225,8 @@ func TestLimits(t *testing.T) {
 		{Piece{Name: " \n"}, ErrNoName},
 		{Piece{Name: strings.Repeat("ã", 201)}, ErrTextTooLong},
 		{Piece{Name: "x", Photos: strings.Split("abcdefghijk", "")}, ErrTooManyPhotos},
+		{Piece{Name: "x", Colors: []string{strings.Repeat("ã", 201)}}, ErrTextTooLong},
+		{Piece{Name: "x", Colors: strings.Split("abcdefghijklmnopqrstu", "")}, ErrTooManyNames},
 		{Piece{Name: "x", Photos: []string{"z"}}, ErrPhotoNotFound},
 	} {
 		if _, err := c.Add(ctx, "ela", tc.p); !errors.Is(err, tc.want) {
@@ -234,6 +236,18 @@ func TestLimits(t *testing.T) {
 	add(t, c, Piece{Name: strings.Repeat("ã", 200)})
 	if h, _ := c.History(ctx, 0, 0); len(h) != 1 {
 		t.Errorf("refused pieces left history behind: %d entries", len(h))
+	}
+}
+
+func TestCategories(t *testing.T) {
+	got := Categories(" dia  a dia, home office", "Home-Office", "", "básico;Basico", "élégant")
+	if want := "Dia a dia|Home office|Básico|Élégant"; strings.Join(got, "|") != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+	c := newCloset(t)
+	n := add(t, c, Piece{Name: "Saia", Weathers: []string{"Calor", "Frio"}}).After.N
+	if ch, err := c.Edit(t.Context(), "ela", n, Edit{Weathers: []string{}}); err != nil || len(ch.After.Weathers) != 0 {
+		t.Errorf("an empty list should clear the field: %+v, %v", ch.After, err)
 	}
 }
 

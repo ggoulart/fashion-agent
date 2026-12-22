@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -15,6 +16,7 @@ const (
 	maxText   = 200
 	maxLink   = 2000
 	maxPhotos = 10
+	maxNames  = 20
 )
 
 // These messages are shown to the person as they are.
@@ -23,41 +25,51 @@ var (
 	ErrNoChange      = errors.New("nada mudou: a peça já está assim")
 	ErrNoName        = errors.New("a peça precisa de um nome")
 	ErrTextTooLong   = fmt.Errorf("texto longo demais: o limite é %d caracteres por campo", maxText)
+	ErrTooManyNames  = fmt.Errorf("o limite é %d cores, temperaturas ou ocasiões por peça", maxNames)
 	ErrBadLink       = fmt.Errorf("o link precisa ser um endereço completo, começando com https:// ou http://, de até %d caracteres", maxLink)
 	ErrTooManyPhotos = fmt.Errorf("o limite é %d fotos por peça", maxPhotos)
 )
 
-// Piece is one piece of clothing. Weather and Occasion may hold several
-// values separated by commas.
+// Piece is one piece of clothing. Type, Brand, Colors, Weathers and Occasions
+// are categories shared between pieces: the store keeps one spelling of each.
 type Piece struct {
-	N        int64
-	Name     string
-	Type     string
-	Color    string
-	Weather  string
-	Occasion string
-	Brand    string
-	Doubt    string // what is still to be confirmed about it
-	Link     string // web address of the piece in a shop
-	LinkText string // what to show for Link, such as the shop and price
-	Photos   []string
-	Removed  bool
+	N         int64
+	Name      string
+	Type      string
+	Colors    []string // the main one first
+	Weathers  []string
+	Occasions []string
+	Brand     string
+	Doubt     string // what is still to be confirmed about it
+	Link      string // web address of the piece in a shop
+	LinkText  string // what to show for Link, such as the shop and price
+	Photos    []string
+	Removed   bool
 }
 
-// Edit changes only the fields that are set.
+// Edit changes only the fields that are set. A list that isn't nil replaces the
+// current one, so an empty one clears it.
 type Edit struct {
-	Name, Type, Color, Weather, Occasion, Brand, Doubt, Link, LinkText *string
-	AddPhotos, RemovePhotos                                            []string
+	Name, Type, Brand, Doubt, Link, LinkText *string
+	Colors, Weathers, Occasions              []string
+	AddPhotos, RemovePhotos                  []string
 }
 
 func (p Piece) with(e Edit) Piece {
 	for _, f := range []struct{ dst, src *string }{
-		{&p.Name, e.Name}, {&p.Type, e.Type}, {&p.Color, e.Color}, {&p.Weather, e.Weather},
-		{&p.Occasion, e.Occasion}, {&p.Brand, e.Brand}, {&p.Doubt, e.Doubt},
+		{&p.Name, e.Name}, {&p.Type, e.Type}, {&p.Brand, e.Brand}, {&p.Doubt, e.Doubt},
 		{&p.Link, e.Link}, {&p.LinkText, e.LinkText},
 	} {
 		if f.src != nil {
 			*f.dst = *f.src
+		}
+	}
+	for _, f := range []struct {
+		dst *[]string
+		src []string
+	}{{&p.Colors, e.Colors}, {&p.Weathers, e.Weathers}, {&p.Occasions, e.Occasions}} {
+		if f.src != nil {
+			*f.dst = f.src
 		}
 	}
 	kept := slices.DeleteFunc(slices.Clone(p.Photos), func(id string) bool { return slices.Contains(e.RemovePhotos, id) })
@@ -65,13 +77,25 @@ func (p Piece) with(e Edit) Piece {
 	return p
 }
 
-// clean normalizes spacing, drops repeated photos and a link text without a
+// clean normalizes spacing and lists, drops repeated photos and a link text without a
 // link, and checks the limits.
 func (p Piece) clean() (Piece, error) {
-	for _, f := range []*string{&p.Name, &p.Type, &p.Color, &p.Weather, &p.Occasion, &p.Brand, &p.Doubt, &p.LinkText} {
-		*f = strings.Join(strings.Fields(strings.ToValidUTF8(*f, "")), " ")
+	for _, f := range []*string{&p.Name, &p.Type, &p.Brand, &p.Doubt, &p.LinkText} {
+		*f = tidy(*f)
 		if utf8.RuneCountInString(*f) > maxText {
 			return p, ErrTextTooLong
+		}
+	}
+	p.Type = capitalize(p.Type)
+	for _, f := range []*[]string{&p.Colors, &p.Weathers, &p.Occasions} {
+		*f = Categories(*f...)
+		if len(*f) > maxNames {
+			return p, ErrTooManyNames
+		}
+		for _, name := range *f {
+			if utf8.RuneCountInString(name) > maxText {
+				return p, ErrTextTooLong
+			}
 		}
 	}
 	if p.Name == "" {
@@ -95,6 +119,35 @@ func (p Piece) clean() (Piece, error) {
 	return p, nil
 }
 
+// Categories splits values such as "Calor, meia estação" into single names,
+// capitalized and without repetitions.
+func Categories(values ...string) []string {
+	out := []string{}
+	for _, v := range values {
+		for _, name := range strings.FieldsFunc(v, func(r rune) bool { return r == ',' || r == ';' || r == '/' }) {
+			name = capitalize(tidy(name))
+			if name != "" && !slices.ContainsFunc(out, func(o string) bool { return SameName(o, name) }) {
+				out = append(out, name)
+			}
+		}
+	}
+	return out
+}
+
+// SameName tells whether two spellings mean the same category: case, accents
+// and hyphens don't matter.
+func SameName(a, b string) bool { return fold(a) == fold(b) }
+
+func tidy(s string) string { return strings.Join(strings.Fields(strings.ToValidUTF8(s, "")), " ") }
+
+func capitalize(s string) string {
+	r, size := utf8.DecodeRuneInString(s)
+	if size == 0 {
+		return s
+	}
+	return string(unicode.ToUpper(r)) + s[size:]
+}
+
 // validLink accepts only web addresses, since the link will be clickable.
 func validLink(s string) bool {
 	u, err := url.Parse(s)
@@ -109,14 +162,15 @@ type Filter struct {
 }
 
 func (f Filter) match(p Piece) bool {
-	all := fold(strings.Join([]string{p.Name, p.Type, p.Color, p.Weather, p.Occasion, p.Brand, p.Doubt, p.LinkText}, " "))
+	colors, weathers, occasions := strings.Join(p.Colors, ", "), strings.Join(p.Weathers, ", "), strings.Join(p.Occasions, ", ")
+	all := fold(strings.Join([]string{p.Name, p.Type, colors, weathers, occasions, p.Brand, p.Doubt, p.LinkText}, " "))
 	for _, word := range strings.Fields(fold(f.Text)) {
 		if !strings.Contains(all, word) {
 			return false
 		}
 	}
 	has := func(text, want string) bool { return strings.Contains(fold(text), fold(want)) }
-	return has(p.Type, f.Type) && has(p.Color, f.Color) && has(p.Weather, f.Weather) && has(p.Occasion, f.Occasion)
+	return has(p.Type, f.Type) && has(colors, f.Color) && has(weathers, f.Weather) && has(occasions, f.Occasion)
 }
 
 var unaccent = strings.NewReplacer("á", "a", "à", "a", "â", "a", "ã", "a", "é", "e", "ê", "e", "í", "i",

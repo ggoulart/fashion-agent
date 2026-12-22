@@ -49,6 +49,10 @@ A caixa embute o cliente oficial `@modelcontextprotocol/ext-apps` 1.7.5 (MIT), e
 
 ## Dados
 
+As tabelas são `pieces` (peças), `types`, `brands`, `colors`, `weathers` e `occasions`
+(categorias), `piece_colors`, `piece_weathers` e `piece_occasions` (ligações), `photos` e
+`changes` (histórico). Cada categoria tem uma grafia só: "adidas" vira a "Adidas" que já existe.
+
 Em `CLOSET_DATA_DIR`: `closet.db` (SQLite, com os arquivos `-wal` e `-shm` ao lado) e
 `photos/`. Nada é apagado: remover só esconde a peça, e toda mudança guarda o antes e o
 depois, então pode ser desfeita.

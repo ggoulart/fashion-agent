@@ -253,17 +253,21 @@ func TestPieceTools(t *testing.T) {
 		t.Errorf("a new closet has %v pieces", got)
 	}
 	id := field(t, call(t, s, "salvar_foto", map[string]any{"imagem_base64": base64.StdEncoding.EncodeToString(photo(t))}), "foto_id")
-	added := ok("adicionar_peca", map[string]any{"peca": "Tricô", "tipo": "Blusa", "cor": "azul", "fotos": []string{id},
+	added := ok("adicionar_peca", map[string]any{"peca": "Tricô", "tipo": "Blusa", "cores": []string{"azul", "Branco"}, "marca": "Zara", "fotos": []string{id},
 		"link": "https://loja.example/x", "link_texto": "Loja"})
 	n := added["depois"].(map[string]any)["n"]
 	if added["quem"] != "ela@example.com" {
 		t.Errorf("author = %v", added["quem"])
 	}
-	edited := ok("editar_peca", map[string]any{"n": n, "cor": "verde", "link_texto": "Loja · €20"})
-	if p := edited["depois"].(map[string]any); p["cor"] != "verde" || p["tipo"] != "Blusa" || len(p["fotos"].([]any)) != 1 ||
+	edited := ok("editar_peca", map[string]any{"n": n, "cores": []string{"verde"}, "marca": "Hering", "link_texto": "Loja · €20"})
+	if p := edited["depois"].(map[string]any); fmt.Sprint(p["cores"]) != "[Verde]" || p["marca"] != "Hering" || p["tipo"] != "Blusa" || len(p["fotos"].([]any)) != 1 ||
 		p["link"] != "https://loja.example/x" || p["link_texto"] != "Loja · €20" {
 		t.Errorf("after edit: %v", p)
 	}
+	if p := ok("editar_peca", map[string]any{"n": n, "cores": []string{}})["depois"].(map[string]any); fmt.Sprint(p["cores"]) != "[]" {
+		t.Errorf("colors not cleared: %v", p)
+	}
+	ok("editar_peca", map[string]any{"n": n, "cores": []string{"Verde"}})
 	removed := ok("remover_peca", map[string]any{"n": n})
 	if total(nil) != "0" || total(map[string]any{"removidas": true}) != "1" {
 		t.Error("removed piece still listed")
@@ -272,13 +276,13 @@ func TestPieceTools(t *testing.T) {
 	if total(map[string]any{"busca": "trico verde"}) != "1" {
 		t.Error("piece did not come back")
 	}
-	if h := ok("historico", map[string]any{"n": n})["mudancas"].([]any); len(h) != 4 {
+	if h := ok("historico", map[string]any{"n": n})["mudancas"].([]any); len(h) != 6 {
 		t.Errorf("history has %d entries", len(h))
 	}
 
 	for name, args := range map[string]map[string]any{
 		"adicionar_peca": {"peca": "X", "tipo": "Blusa", "fotos": []string{domain.NewPhotoID()}},
-		"editar_peca":    {"n": 999, "cor": "x"},
+		"editar_peca":    {"n": 999, "cores": []string{"x"}},
 		"remover_peca":   {"n": 999},
 		"desfazer":       {"mudanca_id": removed["mudanca_id"]},
 	} {
