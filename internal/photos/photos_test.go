@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"errors"
+	"hash/crc32"
 	"image"
 	"image/color"
 	"image/jpeg"
@@ -94,11 +95,6 @@ func TestOrient(t *testing.T) {
 
 func TestSaveRejects(t *testing.T) {
 	s := open(t)
-	var bomb bytes.Buffer
-	png.Encode(&bomb, image.NewGray(image.Rect(0, 0, 1, 1)))
-	b := bomb.Bytes()
-	binary.BigEndian.PutUint32(b[16:], 60000) // width in IHDR
-	binary.BigEndian.PutUint32(b[20:], 60000)
 	for name, tc := range map[string]struct {
 		raw  []byte
 		want error
@@ -113,9 +109,26 @@ func TestSaveRejects(t *testing.T) {
 			t.Errorf("%s: err = %v, want %v", name, err, tc.want)
 		}
 	}
-	if err := s.Save(NewID(), b); err == nil {
-		t.Error("decompression bomb accepted")
+	for _, size := range [][2]uint32{{60000, 60000}, {1, 50_000_000}, {50_000_000, 1}, {16385, 1}} {
+		if err := s.Save(NewID(), pngClaiming(t, size[0], size[1])); !errors.Is(err, ErrTooLarge) {
+			t.Errorf("%dx%d: err = %v, want ErrTooLarge", size[0], size[1], err)
+		}
 	}
+}
+
+// pngClaiming returns a tiny PNG whose header declares the given size.
+func pngClaiming(t *testing.T, w, h uint32) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, image.NewGray(image.Rect(0, 0, 1, 1))); err != nil {
+		t.Fatal(err)
+	}
+	b := buf.Bytes()
+	binary.BigEndian.PutUint32(b[16:], w)
+	binary.BigEndian.PutUint32(b[20:], h)
+	// The decoder checks the header chunk's checksum before its size.
+	binary.BigEndian.PutUint32(b[29:], crc32.ChecksumIEEE(b[12:29]))
+	return b
 }
 
 func TestIDsCantEscapeTheDirectory(t *testing.T) {

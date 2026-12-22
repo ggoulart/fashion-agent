@@ -24,8 +24,11 @@ const (
 	// MaxUploadBytes is the largest encoded image accepted.
 	MaxUploadBytes = 15 << 20
 	maxPixels      = 50_000_000
-	maxSide        = 1280
-	jpegQuality    = 85
+	// Scaling buffers source height x output width, so a very long, thin image
+	// would use gigabytes even within maxPixels.
+	maxDimension = 16384
+	maxSide      = 1280
+	jpegQuality  = 85
 )
 
 var (
@@ -113,7 +116,9 @@ func normalize(raw []byte) ([]byte, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%w (%v)", ErrUnsupported, err)
 	}
-	if cfg.Width <= 0 || cfg.Height <= 0 || cfg.Width > maxPixels/cfg.Height {
+	if cfg.Width <= 0 || cfg.Height <= 0 ||
+		cfg.Width > maxDimension || cfg.Height > maxDimension ||
+		cfg.Width > maxPixels/cfg.Height {
 		return nil, ErrTooLarge
 	}
 	src, _, err := image.Decode(bytes.NewReader(raw))
