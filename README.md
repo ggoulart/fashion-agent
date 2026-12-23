@@ -41,7 +41,8 @@ exceção só para esse caminho. Mantenha desligado se não for usar.
 
 ## Closets e usuários
 
-No site, cada closet tem um endereço (`/nome/`), e `/` mostra a lista. No agente, o e-mail
+No site, cada closet tem um endereço (`/nome/`) e o menu ☰ troca de um para o outro. `/` abre o
+último closet visto naquele navegador (guardado num cookie) ou, se não houver, a lista (`/?lista`). No agente, o e-mail
 verificado pelo login decide qual closet abre: nenhuma ação aceita escolher outro, e quem não
 tem closet é recusado. Sem login (modo local), o agente usa o primeiro closet.
 

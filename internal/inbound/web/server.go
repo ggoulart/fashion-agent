@@ -80,16 +80,25 @@ type closetsPage struct {
 	Closets []domain.Info
 }
 
+// lastCloset is the cookie with the address of the closet this browser last
+// opened. It only saves a tap: it gives access to nothing.
+const lastCloset = "closet"
+
+// showClosets goes straight to the last closet opened, or lists them all if
+// there is none or the address is /?lista.
 func (s *site) showClosets(w http.ResponseWriter, r *http.Request) {
 	all, err := s.closets.List(r.Context())
 	if err != nil {
 		s.fail(w, err)
 		return
 	}
-	if len(all) == 1 {
-		w.Header().Set("Cache-Control", "no-cache") // there may be another one tomorrow
-		http.Redirect(w, r, "/"+all[0].Slug+"/", http.StatusFound)
-		return
+	last, _ := r.Cookie(lastCloset)
+	for _, c := range all {
+		if len(all) == 1 || last != nil && last.Value == c.Slug && !r.URL.Query().Has("lista") {
+			w.Header().Set("Cache-Control", "no-cache") // the answer changes
+			http.Redirect(w, r, "/"+c.Slug+"/", http.StatusFound)
+			return
+		}
 	}
 	s.render(w, http.StatusOK, "closets", closetsPage{"Closets", all})
 }
@@ -115,7 +124,15 @@ func (s *site) showCloset(w http.ResponseWriter, r *http.Request, c *domain.Clos
 		s.fail(w, err)
 		return
 	}
-	s.render(w, http.StatusOK, "closet", newClosetPage(c.Name, all, r.URL.Query()))
+	closets, err := s.closets.List(r.Context())
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	http.SetCookie(w, &http.Cookie{Name: lastCloset, Value: c.Slug, Path: "/", MaxAge: 365 * 24 * 60 * 60, HttpOnly: true, SameSite: http.SameSiteLaxMode})
+	page := newClosetPage(c.Name, all, r.URL.Query())
+	page.Menu = newMenu(closets, c.ID)
+	s.render(w, http.StatusOK, "closet", page)
 }
 
 func (s *site) showPiece(w http.ResponseWriter, r *http.Request, c *domain.Closet) {

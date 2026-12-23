@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"log/slog"
+	"net/http"
 	"net/http/httptest"
 	"regexp"
 	"strings"
@@ -52,7 +53,7 @@ func (f fakePhotos) Load(id string) ([]byte, error) {
 
 const photoID = "0123456789abcdef0123456789abcdef"
 
-var twoClosets = []domain.Info{{ID: 1, Slug: "um", Name: "Closet <A>"}, {ID: 2, Slug: "outro", Name: "Closet B"}}
+var twoClosets = []domain.Info{{ID: 1, Slug: "um", Name: "Closet <A>", Pieces: 4}, {ID: 2, Slug: "outro", Name: "Closet B"}}
 
 // get opens a page of the first of two closets, given its address there.
 func get(t *testing.T, url string) (int, string, *httptest.ResponseRecorder) {
@@ -60,7 +61,7 @@ func get(t *testing.T, url string) (int, string, *httptest.ResponseRecorder) {
 	return visit(t, twoClosets, "/um"+url)
 }
 
-func visit(t *testing.T, infos []domain.Info, url string) (int, string, *httptest.ResponseRecorder) {
+func visit(t *testing.T, infos []domain.Info, url string, cookies ...*http.Cookie) (int, string, *httptest.ResponseRecorder) {
 	t.Helper()
 	h, err := NewHandler(domain.NewClosets(fakeDir{infos: infos, pieces: []domain.Piece{
 		{ID: 1, Name: "Regata", Type: "Blusa", Colors: []string{"Preto"}, Weathers: []string{"Calor"}, Brand: "Adidas"},
@@ -74,7 +75,11 @@ func visit(t *testing.T, infos []domain.Info, url string) (int, string, *httptes
 		t.Fatal(err)
 	}
 	w := httptest.NewRecorder()
-	h.ServeHTTP(w, httptest.NewRequest("GET", url, nil))
+	r := httptest.NewRequest("GET", url, nil)
+	for _, c := range cookies {
+		r.AddCookie(c)
+	}
+	h.ServeHTTP(w, r)
 	return w.Code, w.Body.String(), w
 }
 
@@ -183,5 +188,36 @@ func TestClosetsHaveTheirOwnAddresses(t *testing.T) {
 	}
 	if code, _, w := visit(t, twoClosets, "/um"); w.Header().Get("Location") != "/um/" {
 		t.Errorf("/um = %d", code)
+	}
+}
+
+func TestMenu(t *testing.T) {
+	_, page, w := visit(t, twoClosets, "/um/?grupo=Blusas")
+	for _, want := range []string{
+		`<a href="/um/" aria-current="true"><span class="mono" aria-hidden="true">&lt;</span><span><b>&lt;A&gt;</b><small>4 peças</small>`,
+		`<a href="/outro/"><span class="mono" aria-hidden="true">B</span><span><b>B</b><small>vazio</small>`,
+		`class="open-menu" href="/?lista"`,
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("no %s", want)
+		}
+	}
+	if _, page, _ := visit(t, twoClosets[:1], "/um/"); strings.Contains(page, "menu") {
+		t.Error("a menu with nothing to choose")
+	}
+
+	cookies := w.Result().Cookies()
+	if len(cookies) != 1 || cookies[0].Value != "um" || !cookies[0].HttpOnly {
+		t.Fatalf("cookies = %v", cookies)
+	}
+	if code, _, w := visit(t, twoClosets, "/", cookies...); code != 302 || w.Header().Get("Location") != "/um/" {
+		t.Errorf("/ after opening a closet: %d", code)
+	}
+	if code, _, _ := visit(t, twoClosets, "/?lista", cookies...); code != 200 {
+		t.Errorf("the list: %d", code)
+	}
+	// Such as a closet that changed its address.
+	if code, _, _ := visit(t, twoClosets, "/", &http.Cookie{Name: "closet", Value: "/evil.example"}); code != 200 {
+		t.Errorf("unknown closet in the cookie: %d", code)
 	}
 }

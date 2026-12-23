@@ -16,9 +16,10 @@ var (
 
 // Info identifies one closet.
 type Info struct {
-	ID   int64
-	Slug string // its address on the site
-	Name string
+	ID     int64
+	Slug   string // its address on the site
+	Name   string
+	Pieces int // how many, without the removed ones
 }
 
 // Directory knows which closets exist, whose they are, and where the pieces of

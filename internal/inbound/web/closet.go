@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/ggoulart/fashion-agent/internal/domain"
 )
@@ -75,8 +76,14 @@ type (
 		Name, URL string
 		Cards     []card
 	}
+	menuItem struct {
+		Name, Initial, URL string
+		Pieces             int
+		Current            bool
+	}
 	closetPage struct {
-		Title             string // the closet's name
+		Menu              []menuItem // empty if there is nothing to choose
+		Title             string     // the closet's name
 		Tabs              []link
 		Tab, Group, Text  string
 		Dimensions        []dimension
@@ -164,6 +171,20 @@ func newClosetPage(name string, all []domain.Piece, q url.Values) closetPage {
 	}
 	page.Grid = len(page.Sections) == 1
 	return page
+}
+
+func newMenu(all []domain.Info, current int64) []menuItem {
+	if len(all) < 2 {
+		return nil
+	}
+	var out []menuItem
+	for _, c := range all {
+		// The menu's title already says "Closets".
+		name := cmp.Or(strings.TrimPrefix(c.Name, "Closet "), c.Name)
+		first, _ := utf8.DecodeRuneInString(name)
+		out = append(out, menuItem{name, strings.ToUpper(string(first)), "/" + c.Slug + "/", c.Pieces, c.ID == current})
+	}
+	return out
 }
 
 func cards(ps []domain.Piece) []card {

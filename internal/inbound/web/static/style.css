@@ -20,6 +20,13 @@ h1,h2{font-weight:400;margin:0;color:var(--hi)}
 nav{display:flex;justify-content:space-around;max-width:648px;margin:0 auto;padding:0 12px;border-block:1px solid var(--line)}
 nav a{font-size:13px;letter-spacing:2px;text-transform:uppercase;padding:13px 4px 10px;border-bottom:1px solid transparent}nav a[aria-current]{color:var(--hi);border-color:var(--hi)}
 
+.open-menu{position:fixed;z-index:2;top:max(10px,env(safe-area-inset-top));left:max(12px,env(safe-area-inset-left));display:grid;place-items:center;width:44px;height:44px;background:var(--bg);clip-path:var(--cut8)}.open-menu:focus-visible{outline-offset:-4px}.open-menu path{stroke:var(--hi);stroke-width:1.5}
+#menu{position:fixed;inset:0 auto 0 0;width:min(300px,82vw);height:100dvh;max-width:none;max-height:none;margin:0;padding:18px 0 24px;border:0;border-right:1px solid var(--edge);background:#1d1314;color:var(--fg);overflow-y:auto}#menu::backdrop{background:#0a0607b8}#menu:focus-visible{outline:0}
+#menu header{display:flex;align-items:center;justify-content:space-between;padding:0 12px 10px 22px}#menu h2{font-size:13px;letter-spacing:4px;text-transform:uppercase}#menu button{width:44px;height:44px;font-size:24px;color:var(--mut)}
+#menu ul{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}#menu a{display:flex;align-items:center;gap:14px;padding:14px 22px;border-bottom:1px solid var(--line)}#menu a:focus-visible{outline-offset:-3px}
+#menu .mono{flex:none;display:grid;place-items:center;width:44px;height:44px;font-size:20px;background:#2a1c1c;color:var(--mut);clip-path:var(--cut8)}#menu b{display:block;font-weight:400;font-size:18px}#menu small,#menu i{font-size:14px;color:var(--mut)}#menu i{margin-left:auto}
+#menu [aria-current] .mono{background:var(--rose);color:#241514}#menu [aria-current] b{color:var(--hi)}
+
 .search{position:relative;max-width:700px;margin:14px auto 0;padding:0 var(--gutter)}
 #busca{display:block;width:calc(100% - 96px);height:44px;border:1px solid #d49a8866;padding:0 12px}summary,.clear{font-style:italic;color:var(--mut)}
 /* Beside the search box, while its options open below both. */
@@ -60,4 +67,5 @@ dl{margin:0}dl div{display:flex;gap:12px;padding:9px 0;border-bottom:1px solid #
 @media(min-width:1000px){.rail .card{flex-basis:calc((100% - 60px)/6)}}
 /* With a mouse, the scrollbar is what shows there is more. */
 @media(hover:hover) and (pointer:fine){.rail{scrollbar-width:thin;scrollbar-color:var(--edge) transparent;padding-bottom:12px}}
-@media(prefers-reduced-motion:no-preference){.track{scroll-behavior:smooth}}
+@media(hover:hover){#menu a:hover{background:#2a1c1c}}
+@media(prefers-reduced-motion:no-preference){.track{scroll-behavior:smooth}#menu[open]{animation:slide .2s ease-out}@keyframes slide{from{transform:translateX(-100%)}}}
