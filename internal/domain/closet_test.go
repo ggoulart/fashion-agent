@@ -81,7 +81,7 @@ func (m *memory) Check(id string) error {
 func newCloset(t *testing.T) *Closet {
 	t.Helper()
 	m := &memory{photos: map[string][]byte{}}
-	c := NewCloset(m, m)
+	c := &Closet{pieces: m, photos: m}
 	for _, id := range strings.Split("abcdefghijk", "") {
 		if err := c.SavePhoto(id, nil); err != nil {
 			t.Fatal(err)

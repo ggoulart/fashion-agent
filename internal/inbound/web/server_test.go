@@ -11,6 +11,22 @@ import (
 	"github.com/ggoulart/fashion-agent/internal/domain"
 )
 
+// fakeDir has the closets "um", with every piece, and "outro", empty.
+type fakeDir struct {
+	domain.Directory
+	infos  []domain.Info
+	pieces []domain.Piece
+}
+
+func (f fakeDir) Closets(context.Context) ([]domain.Info, error) { return f.infos, nil }
+
+func (f fakeDir) Pieces(id int64) domain.Pieces {
+	if id == 1 {
+		return fakePieces{all: f.pieces}
+	}
+	return fakePieces{}
+}
+
 type fakePieces struct {
 	domain.Pieces
 	all []domain.Piece
@@ -18,10 +34,17 @@ type fakePieces struct {
 
 func (f fakePieces) List(context.Context, bool) ([]domain.Piece, error) { return f.all, nil }
 
-type fakePhotos struct{ domain.Photos }
+type fakeAlbums struct{}
 
-func (fakePhotos) Load(id string) ([]byte, error) {
-	if id != photoID {
+func (fakeAlbums) Album(id int64) (domain.Photos, error) { return fakePhotos{own: id == 1}, nil }
+
+type fakePhotos struct {
+	domain.Photos
+	own bool
+}
+
+func (f fakePhotos) Load(id string) ([]byte, error) {
+	if !f.own || id != photoID {
 		return nil, domain.ErrPhotoNotFound
 	}
 	return []byte("jpeg"), nil
@@ -29,17 +52,24 @@ func (fakePhotos) Load(id string) ([]byte, error) {
 
 const photoID = "0123456789abcdef0123456789abcdef"
 
-// get returns the status and the page for a small closet.
+var twoClosets = []domain.Info{{ID: 1, Slug: "um", Name: "Closet <A>"}, {ID: 2, Slug: "outro", Name: "Closet B"}}
+
+// get opens a page of the first of two closets, given its address there.
 func get(t *testing.T, url string) (int, string, *httptest.ResponseRecorder) {
 	t.Helper()
-	h, err := NewHandler(domain.NewCloset(fakePieces{all: []domain.Piece{
+	return visit(t, twoClosets, "/um"+url)
+}
+
+func visit(t *testing.T, infos []domain.Info, url string) (int, string, *httptest.ResponseRecorder) {
+	t.Helper()
+	h, err := NewHandler(domain.NewClosets(fakeDir{infos: infos, pieces: []domain.Piece{
 		{ID: 1, Name: "Regata", Type: "Blusa", Colors: []string{"Preto"}, Weathers: []string{"Calor"}, Brand: "Adidas"},
 		{ID: 2, Name: "Blusa de lã", Type: "Tricô", Colors: []string{"Preto", "Branco"}, Weathers: []string{"Frio"}, Official: true,
 			Photos: []string{photoID, photoID}, Link: "https://www.loja.example/x?a=1&b=2", LinkText: "Tricô Loja", PriceCents: 3105,
 			Details: map[string]string{"Decote": "V", "Ajuste": "Slim", "Material": "lã"}},
 		{ID: 3, Name: `<script>alert(1)</script>`, Type: "Bota", Colors: []string{"Cinza"}, Weathers: []string{"Frio"}},
 		{ID: 14, Name: "Capa", Type: "Capa"},
-	}}, fakePhotos{}), slog.New(slog.DiscardHandler))
+	}}, fakeAlbums{}), slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -48,7 +78,7 @@ func get(t *testing.T, url string) (int, string, *httptest.ResponseRecorder) {
 	return w.Code, w.Body.String(), w
 }
 
-var cardLink = regexp.MustCompile(`href="/pecas/(\d+)"`)
+var cardLink = regexp.MustCompile(`href="pecas/(\d+)"`)
 
 func TestClosetFilters(t *testing.T) {
 	for url, want := range map[string]string{
@@ -75,14 +105,14 @@ func TestClosetFilters(t *testing.T) {
 			t.Errorf("%s = %d %v, want %s", url, code, got, want)
 		}
 	}
-	if _, body, _ := get(t, "/?cor=Preto&temp=Calor"); !strings.Contains(body, `href="/?temp=Calor" aria-label="Tirar o filtro Preto"`) {
+	if _, body, _ := get(t, "/?cor=Preto&temp=Calor"); !strings.Contains(body, `href="./?temp=Calor" aria-label="Tirar o filtro Preto"`) {
 		t.Error("no link to drop one filter")
 	}
 }
 
 func TestPiecePage(t *testing.T) {
 	_, body, _ := get(t, "/pecas/2")
-	for _, want := range []string{"<b>€31,05</b>", "Tricô Loja", "<span>loja.example</span>", `href="https://www.loja.example/x?a=1&amp;b=2"`, "/fotos/" + photoID + ".jpg"} {
+	for _, want := range []string{"<b>€31,05</b>", "Tricô Loja", "<span>loja.example</span>", `href="https://www.loja.example/x?a=1&amp;b=2"`, "../fotos/" + photoID + ".jpg"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("page has no %s", want)
 		}
@@ -100,7 +130,6 @@ func TestOtherRoutes(t *testing.T) {
 		"/fotos/" + photoID + ".jpg":                 200,
 		"/fotos/" + strings.Repeat("0", 32) + ".jpg": 404,
 		"/fotos/..%2f..%2fcloset.db":                 404,
-		"/static/style.css":                          200,
 		"/pecas/99":                                  404,
 		"/pecas/x":                                   404,
 		"/outra":                                     404,
@@ -123,8 +152,36 @@ func TestAssetsHaveVersionedAddresses(t *testing.T) {
 			t.Errorf("%s has no version in its address", name)
 			continue
 		}
-		if code, _, _ := get(t, strings.TrimSuffix(url, `"`)); code != 200 {
+		if code, _, _ := visit(t, twoClosets, strings.TrimSuffix(url, `"`)); code != 200 {
 			t.Errorf("%s = %d", url, code)
 		}
+	}
+}
+
+func TestClosetsHaveTheirOwnAddresses(t *testing.T) {
+	if _, page, _ := visit(t, twoClosets, "/"); !strings.Contains(page, `href="/um/">Closet &lt;A&gt;<`) || !strings.Contains(page, `href="/outro/"`) {
+		t.Error("the first page doesn't list the closets")
+	}
+	if code, _, w := visit(t, twoClosets[:1], "/"); code != 302 || w.Header().Get("Location") != "/um/" {
+		t.Errorf("one closet: %d %s", code, w.Header().Get("Location"))
+	}
+	if code, page, _ := visit(t, twoClosets, "/outro/"); code != 200 || cardLink.MatchString(page) || !strings.Contains(page, "Closet B") || !strings.Contains(page, "ainda está vazio") {
+		t.Errorf("the empty closet: %d", code)
+	}
+	for url, want := range map[string]int{
+		"/static/style.css":                200,
+		"/outro/pecas/1":                   404,
+		"/outro/fotos/" + photoID + ".jpg": 404,
+		"/nenhum/":                         404,
+		"/nenhum/pecas/1":                  404,
+		"/pecas/1":                         404,
+		"/fotos/" + photoID + ".jpg":       404,
+	} {
+		if code, _, _ := visit(t, twoClosets, url); code != want {
+			t.Errorf("%s = %d, want %d", url, code, want)
+		}
+	}
+	if code, _, w := visit(t, twoClosets, "/um"); w.Header().Get("Location") != "/um/" {
+		t.Errorf("/um = %d", code)
 	}
 }

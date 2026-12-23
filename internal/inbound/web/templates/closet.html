@@ -1,16 +1,16 @@
-{{define "card"}}<a class="card{{if .Shoes}} shoes{{end}}" href="/pecas/{{.ID}}">
+{{define "card"}}<a class="card{{if .Shoes}} shoes{{end}}" href="pecas/{{.ID}}">
 <span class="frame">{{if .Photo}}<img src="{{.Photo}}" alt="" loading="lazy">{{else}}<span class="blank">sem foto</span>{{end}}</span>
 <b>{{.Name}}</b><small>Nº {{.ID}}</small></a>{{end}}
 
 {{define "content"}}<main>
 <header>
 <img class="art" src="{{asset "art.svg"}}" alt="" width="390" height="222">
-<h1 class="brand"><a href="/">Fashion Agent</a></h1>
-<p class="sub">Concierge de estilo</p>
+<h1 class="brand"><a href="./">Fashion Agent</a></h1>
+<p class="sub">Concierge de estilo<br>– {{.Title}} –</p>
 <nav aria-label="Seções">{{range .Tabs}}<a href="{{.URL}}"{{if .Current}} aria-current="page"{{end}}>{{.Label}}</a>{{end}}</nav>
 </header>
 {{if .Looks}}<p class="empty">Para montar um look, peça ao Claude com o conector Closet: ele conhece todas estas peças.</p>{{else}}
-<form action="/" class="search" role="search">
+<form action="./" class="search" role="search">
 {{with .Tab}}<input type="hidden" name="aba" value="{{.}}">{{end}}
 {{with .Group}}<input type="hidden" name="grupo" value="{{.}}">{{end}}
 <input id="busca" type="search" name="busca" value="{{.Text}}" placeholder="Buscar peça, marca ou nº" aria-label="Buscar">
@@ -25,6 +25,6 @@
 <div class="title"><h2>{{.Name}}</h2><i></i>{{if $page.BackURL}}<a href="{{$page.BackURL}}">‹ voltar</a>{{else if not $page.Grid}}<a href="{{.URL}}">ver tudo ({{len .Cards}}) ›</a>{{end}}</div>
 <div class="{{if $page.Grid}}grid{{else}}rail{{end}}">{{range .Cards}}{{template "card" .}}{{end}}</div>
 </section>
-{{else}}<p class="empty">Nenhuma peça com essa combinação.</p>{{end}}
-<p class="count">{{.Shown}} de {{.Total}} peças</p>
+{{else}}<p class="empty">{{if $page.Total}}Nenhuma peça com essa combinação.{{else}}Este closet ainda está vazio. Peça ao Claude para adicionar a primeira peça.{{end}}</p>{{end}}
+{{if .Total}}<p class="count">{{.Shown}} de {{.Total}} peças</p>{{end}}
 {{end}}</main>{{end}}

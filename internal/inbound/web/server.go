@@ -22,15 +22,15 @@ import (
 var files embed.FS
 
 type site struct {
-	closet *domain.Closet
-	log    *slog.Logger
-	pages  map[string]*template.Template
+	closets *domain.Closets
+	log     *slog.Logger
+	pages   map[string]*template.Template
 }
 
-// NewHandler serves the whole site. It has no login: whoever reaches it can
-// see every piece.
-func NewHandler(closet *domain.Closet, log *slog.Logger) (http.Handler, error) {
-	s := &site{closet: closet, log: log, pages: map[string]*template.Template{}}
+// NewHandler serves the whole site: a list of closets, and each one under its
+// own address. It has no login: whoever reaches it can see every piece.
+func NewHandler(closets *domain.Closets, log *slog.Logger) (http.Handler, error) {
+	s := &site{closets: closets, log: log, pages: map[string]*template.Template{}}
 	static, err := fs.Sub(files, "static")
 	if err != nil {
 		return nil, err
@@ -42,7 +42,7 @@ func NewHandler(closet *domain.Closet, log *slog.Logger) (http.Handler, error) {
 		sum := sha256.Sum256(b)
 		return "/static/" + name + "?v=" + hex.EncodeToString(sum[:6]), err
 	}
-	for _, page := range []string{"closet", "piece", "error"} {
+	for _, page := range []string{"closets", "closet", "piece", "error"} {
 		t, err := template.New("").Funcs(template.FuncMap{"asset": asset}).ParseFS(files, "templates/layout.html", "templates/"+page+".html")
 		if err != nil {
 			return nil, err
@@ -50,12 +50,18 @@ func NewHandler(closet *domain.Closet, log *slog.Logger) (http.Handler, error) {
 		s.pages[page] = t
 	}
 
+	// The pages have a router of their own because "/{closet}/" also matches
+	// "/static/", which the router refuses as ambiguous.
+	pages := http.NewServeMux()
+	pages.HandleFunc("GET /{$}", s.showClosets)
+	pages.HandleFunc("GET /{closet}/{$}", s.in(s.showCloset))
+	pages.HandleFunc("GET /{closet}/pecas/{id}", s.in(s.showPiece))
+	pages.HandleFunc("GET /{closet}/fotos/{file}", s.in(s.showPhoto))
+	pages.HandleFunc("GET /", func(w http.ResponseWriter, _ *http.Request) { s.notFound(w) })
+
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /{$}", s.showCloset)
-	mux.HandleFunc("GET /pecas/{id}", s.showPiece)
-	mux.HandleFunc("GET /fotos/{file}", s.showPhoto)
 	mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServerFS(static)))
-	mux.HandleFunc("GET /", func(w http.ResponseWriter, _ *http.Request) { s.notFound(w) })
+	mux.Handle("GET /", pages)
 	return secure(mux), nil
 }
 
@@ -69,22 +75,56 @@ func secure(next http.Handler) http.Handler {
 	})
 }
 
-func (s *site) showCloset(w http.ResponseWriter, r *http.Request) {
-	all, err := s.closet.Search(r.Context(), domain.Filter{})
+type closetsPage struct {
+	Title   string
+	Closets []domain.Info
+}
+
+func (s *site) showClosets(w http.ResponseWriter, r *http.Request) {
+	all, err := s.closets.List(r.Context())
 	if err != nil {
 		s.fail(w, err)
 		return
 	}
-	s.render(w, http.StatusOK, "closet", newClosetPage(all, r.URL.Query()))
+	if len(all) == 1 {
+		w.Header().Set("Cache-Control", "no-cache") // there may be another one tomorrow
+		http.Redirect(w, r, "/"+all[0].Slug+"/", http.StatusFound)
+		return
+	}
+	s.render(w, http.StatusOK, "closets", closetsPage{"Closets", all})
 }
 
-func (s *site) showPiece(w http.ResponseWriter, r *http.Request) {
+// in opens the closet named in the address for the page.
+func (s *site) in(show func(http.ResponseWriter, *http.Request, *domain.Closet)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		c, err := s.closets.At(r.Context(), r.PathValue("closet"))
+		if errors.Is(err, domain.ErrNoCloset) {
+			s.notFound(w)
+			return
+		} else if err != nil {
+			s.fail(w, err)
+			return
+		}
+		show(w, r, c)
+	}
+}
+
+func (s *site) showCloset(w http.ResponseWriter, r *http.Request, c *domain.Closet) {
+	all, err := c.Search(r.Context(), domain.Filter{})
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	s.render(w, http.StatusOK, "closet", newClosetPage(c.Name, all, r.URL.Query()))
+}
+
+func (s *site) showPiece(w http.ResponseWriter, r *http.Request, c *domain.Closet) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil {
 		s.notFound(w)
 		return
 	}
-	all, err := s.closet.Search(r.Context(), domain.Filter{})
+	all, err := c.Search(r.Context(), domain.Filter{})
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -100,13 +140,13 @@ func (s *site) showPiece(w http.ResponseWriter, r *http.Request) {
 
 var photoFile = regexp.MustCompile(`^([0-9a-f]{32})\.jpg$`)
 
-func (s *site) showPhoto(w http.ResponseWriter, r *http.Request) {
+func (s *site) showPhoto(w http.ResponseWriter, r *http.Request, c *domain.Closet) {
 	m := photoFile.FindStringSubmatch(r.PathValue("file"))
 	if m == nil {
 		s.notFound(w)
 		return
 	}
-	b, err := s.closet.Photo(m[1])
+	b, err := c.Photo(m[1])
 	if errors.Is(err, domain.ErrPhotoNotFound) {
 		s.notFound(w)
 		return

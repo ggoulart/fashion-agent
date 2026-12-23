@@ -6,6 +6,7 @@ import (
 	"crypto/rsa"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"image"
 	"image/jpeg"
@@ -90,7 +91,13 @@ func start(t *testing.T, cfg config) *httptest.Server {
 	t.Cleanup(func() { pieces.Close() })
 	srv := httptest.NewUnstartedServer(nil)
 	cfg.publicURL = "http://" + srv.Listener.Addr().String()
-	h, err := newMux(t.Context(), cfg, domain.NewCloset(pieces, store), slog.New(slog.DiscardHandler))
+	closets := domain.NewClosets(pieces, store)
+	for user, slug := range map[string]string{"ela@example.com": "dela", " Ele@Example.com": "dele"} {
+		if err := errors.Join(closets.Create(t.Context(), slug, "Closet "+slug), closets.Assign(t.Context(), user, slug)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	h, err := newMux(t.Context(), cfg, closets, slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -293,6 +300,94 @@ func TestPieceTools(t *testing.T) {
 	}
 	if total(nil) != "1" {
 		t.Error("a refused call changed the closet")
+	}
+}
+
+// Two people use the agent; whatever one of them asks for, the other's closet is
+// out of reach.
+func TestEachUserOnlyReachesTheirCloset(t *testing.T) {
+	a := fakeAccess(t)
+	srv := start(t, config{teamDomain: a.URL, aud: aud, uploads: true})
+	as := func(email string) *sdk.ClientSession {
+		return connect(t, srv.URL, withHeader{"Cf-Access-Jwt-Assertion", a.token(t, a.key, map[string]any{"email": email, "sub": email})})
+	}
+	hers, his, stranger := as("ELA@example.com"), as("ele@example.com"), as("outra@example.com")
+	result := func(s *sdk.ClientSession, name string, args map[string]any) map[string]any {
+		t.Helper()
+		r := call(t, s, name, args)
+		if r.IsError {
+			t.Fatalf("%s: %s", name, r.Content[0].(*sdk.TextContent).Text)
+		}
+		return r.StructuredContent.(map[string]any)
+	}
+	pic := map[string]any{"imagem_base64": base64.StdEncoding.EncodeToString(photo(t))}
+	photoID := field(t, call(t, hers, "salvar_foto", pic), "foto_id")
+	link := call(t, hers, "criar_link_upload", nil)
+	if got := post(t, field(t, link, "url"), photo(t)); got != 201 {
+		t.Fatalf("upload: %d", got)
+	}
+	saia := result(hers, "adicionar_peca", map[string]any{"peca": "Saia", "tipo": "Saia", "fotos": []string{photoID, field(t, link, "foto_id")}})
+	second := result(hers, "adicionar_peca", map[string]any{"peca": "Bota", "tipo": "Bota"})
+	terno := result(his, "adicionar_peca", map[string]any{"peca": "Terno", "tipo": "Terno"})
+	if id := fmt.Sprint(terno["depois"].(map[string]any)["id"]); id != "1" {
+		t.Errorf("his first piece is number %s", id)
+	}
+
+	for name, args := range map[string]map[string]any{
+		"editar_peca":    {"id": 2, "peca": "X"},
+		"remover_peca":   {"id": 2},
+		"desfazer":       {"mudanca_id": second["mudanca_id"]},
+		"ver_foto":       {"foto_id": photoID},
+		"adicionar_peca": {"peca": "X", "tipo": "X", "fotos": []string{photoID}},
+	} {
+		if !call(t, his, name, args).IsError {
+			t.Errorf("he reached her closet with %s %v", name, args)
+		}
+	}
+	if !call(t, his, "editar_peca", map[string]any{"id": 1, "adicionar_fotos": []string{photoID}}).IsError {
+		t.Error("he used her photo")
+	}
+	result(his, "remover_peca", map[string]any{"id": 1}) // his number 1, not hers
+	if h := result(his, "historico", nil)["mudancas"].([]any); len(h) != 2 {
+		t.Errorf("he sees %d changes, want 2", len(h))
+	}
+	if h := result(hers, "historico", map[string]any{"id": 1})["mudancas"].([]any); len(h) != 1 {
+		t.Errorf("her piece 1 has %d changes, want 1", len(h))
+	}
+	if list := result(hers, "listar_pecas", nil); fmt.Sprint(list["total"]) != "2" || fmt.Sprint(list["pecas"].([]any)[0]) != fmt.Sprint(saia["depois"]) {
+		t.Errorf("her closet changed: %v", list)
+	}
+
+	for name, args := range map[string]map[string]any{
+		"ping": nil, "listar_pecas": nil, "historico": nil, "criar_link_upload": nil, "salvar_foto": pic, "ver_foto": {"foto_id": photoID},
+		"adicionar_peca": {"peca": "X", "tipo": "X"}, "editar_peca": {"id": 1, "peca": "X"}, "remover_peca": {"id": 1}, "desfazer": {"mudanca_id": 1},
+	} {
+		if r := call(t, stranger, name, args); !r.IsError || !strings.Contains(r.Content[0].(*sdk.TextContent).Text, domain.ErrNoCloset.Error()) {
+			t.Errorf("someone without a closet used %s: %+v", name, r)
+		}
+	}
+}
+
+func TestManage(t *testing.T) {
+	dir := t.TempDir()
+	run := func(args ...string) (string, error) {
+		var b bytes.Buffer
+		err := manage(&b, dir, args)
+		return b.String(), err
+	}
+	for _, args := range [][]string{{"create", "casa", "Closet da casa"}, {"rename", "casa", "praia", "Closet da praia"}, {"assign", "A@x.y", "praia"}} {
+		if _, err := run(args...); err != nil {
+			t.Fatalf("%v: %v", args, err)
+		}
+	}
+	if out, err := run("list"); err != nil || out != "/praia\tCloset da praia\n" {
+		t.Errorf("list = %q, %v", out, err)
+	}
+	for _, args := range [][]string{{"x"}, {"create", "a"}, {"create", "static", "X"}, {"create", "A b", "X"}, {"create", "b", " "}, {"create", "praia", "X"},
+		{"assign", "a@x.y", "casa"}, {"assign", "sem-arroba", "praia"}, {"rename", "casa", "b", "B"}} {
+		if _, err := run(args...); err == nil {
+			t.Errorf("%v: accepted", args)
+		}
 	}
 }
 

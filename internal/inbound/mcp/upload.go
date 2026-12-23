@@ -26,6 +26,7 @@ type uploadLink struct {
 }
 
 type ticket struct {
+	closet  *domain.Closet
 	photoID string
 	expires time.Time
 }
@@ -34,7 +35,6 @@ type ticket struct {
 // Access login, so the unguessable link is the only credential.
 type Uploads struct {
 	baseURL string
-	closet  *domain.Closet
 	log     *slog.Logger
 	now     func() time.Time
 
@@ -42,11 +42,11 @@ type Uploads struct {
 	tickets map[string]ticket
 }
 
-func NewUploads(baseURL string, closet *domain.Closet, log *slog.Logger) *Uploads {
-	return &Uploads{baseURL: trimSlash(baseURL), closet: closet, log: log, now: time.Now, tickets: map[string]ticket{}}
+func NewUploads(baseURL string, log *slog.Logger) *Uploads {
+	return &Uploads{baseURL: trimSlash(baseURL), log: log, now: time.Now, tickets: map[string]ticket{}}
 }
 
-func (u *Uploads) create() (uploadLink, error) {
+func (u *Uploads) create(closet *domain.Closet) (uploadLink, error) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	for k, t := range u.tickets {
@@ -58,7 +58,7 @@ func (u *Uploads) create() (uploadLink, error) {
 		return uploadLink{}, errors.New("muitos links abertos; tente de novo em alguns minutos")
 	}
 	token, id := rand.Text(), domain.NewPhotoID()
-	u.tickets[token] = ticket{photoID: id, expires: u.now().Add(uploadTTL)}
+	u.tickets[token] = ticket{closet: closet, photoID: id, expires: u.now().Add(uploadTTL)}
 	return uploadLink{URL: u.baseURL + "/upload/" + token, FotoID: id}, nil
 }
 
@@ -132,7 +132,7 @@ func (u *Uploads) receive(w http.ResponseWriter, r *http.Request) {
 	}
 	raw, err := readPhoto(w, r)
 	if err == nil {
-		err = u.closet.SavePhoto(t.photoID, raw)
+		err = t.closet.SavePhoto(t.photoID, raw)
 	}
 	if err != nil {
 		u.giveBack(token, t)

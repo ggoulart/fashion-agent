@@ -67,6 +67,23 @@ ALTER TABLE piece_weathers RENAME COLUMN n TO piece_id;
 ALTER TABLE piece_occasions RENAME COLUMN n TO piece_id;
 UPDATE changes SET before = json_remove(json_set(before, '$.id', before ->> 'n'), '$.n') WHERE before ->> 'n' IS NOT NULL;
 UPDATE changes SET after = json_remove(json_set(after, '$.id', after ->> 'n'), '$.n') WHERE after ->> 'n' IS NOT NULL;`),
+
+	// Whatever was there before belongs to the first closet, to be renamed.
+	script(`
+CREATE TABLE closets (
+	id   INTEGER PRIMARY KEY,
+	slug TEXT NOT NULL UNIQUE,
+	name TEXT NOT NULL
+) STRICT;
+CREATE TABLE users (
+	email     TEXT PRIMARY KEY, -- as verified by the login
+	closet_id INTEGER NOT NULL REFERENCES closets(id)
+) STRICT, WITHOUT ROWID;
+ALTER TABLE pieces ADD COLUMN closet_id INTEGER REFERENCES closets(id);
+ALTER TABLE pieces ADD COLUMN number INTEGER; -- the ID people see
+INSERT INTO closets (id, slug, name) SELECT 1, 'principal', 'Closet' WHERE EXISTS (SELECT 1 FROM pieces);
+UPDATE pieces SET closet_id = 1, number = id;
+CREATE UNIQUE INDEX pieces_by_number ON pieces(closet_id, number);`),
 }
 
 func (s *Store) migrate() error {

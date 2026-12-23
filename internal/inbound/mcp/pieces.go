@@ -120,8 +120,12 @@ func addPieceTools(s *sdk.Server, cfg Config) {
 	sdk.AddTool(s, &sdk.Tool{
 		Name: "listar_pecas", Title: "Listar peças", Annotations: readOnly,
 		Description: "Lista as peças do closet. Os filtros são opcionais e ignoram acentos e maiúsculas.",
-	}, func(ctx context.Context, _ *sdk.CallToolRequest, in listInput) (*sdk.CallToolResult, pieceList, error) {
-		found, err := cfg.Closet.Search(ctx, domain.Filter(in))
+	}, func(ctx context.Context, req *sdk.CallToolRequest, in listInput) (*sdk.CallToolResult, pieceList, error) {
+		closet, err := cfg.closet(ctx, req)
+		if err != nil {
+			return nil, pieceList{}, err
+		}
+		found, err := closet.Search(ctx, domain.Filter(in))
 		if err != nil {
 			return nil, pieceList{}, publicError(cfg.Logger, err)
 		}
@@ -136,7 +140,11 @@ func addPieceTools(s *sdk.Server, cfg Config) {
 		Name: "adicionar_peca", Title: "Adicionar peça", Annotations: writes,
 		Description: "Cadastra uma peça nova. Use depois que a pessoa confirmar a classificação.",
 	}, func(ctx context.Context, req *sdk.CallToolRequest, in addInput) (*sdk.CallToolResult, change, error) {
-		return done(cfg.Closet.Add(ctx, account(req), domain.Piece{
+		closet, err := cfg.closet(ctx, req)
+		if err != nil {
+			return nil, change{}, err
+		}
+		return done(closet.Add(ctx, account(req), domain.Piece{
 			Name: in.Name, Type: in.Type, Colors: in.Colors, Weathers: in.Weathers, Occasions: in.Occasions,
 			Brand: in.Brand, Doubt: in.Doubt, Link: in.Link, LinkText: in.LinkText, PriceCents: in.PriceCents, Details: in.Details, Official: in.Official, Photos: in.Photos,
 		}))
@@ -146,7 +154,11 @@ func addPieceTools(s *sdk.Server, cfg Config) {
 		Name: "editar_peca", Title: "Editar peça", Annotations: writes,
 		Description: "Altera uma peça. Envie só os campos que mudam; texto ou lista vazia apaga o campo. Prefira os tipos, cores e marcas que já existem.",
 	}, func(ctx context.Context, req *sdk.CallToolRequest, in editInput) (*sdk.CallToolResult, change, error) {
-		return done(cfg.Closet.Edit(ctx, account(req), in.ID, domain.Edit{
+		closet, err := cfg.closet(ctx, req)
+		if err != nil {
+			return nil, change{}, err
+		}
+		return done(closet.Edit(ctx, account(req), in.ID, domain.Edit{
 			Name: in.Name, Type: in.Type, Colors: in.Colors, Weathers: in.Weathers, Occasions: in.Occasions,
 			Brand: in.Brand, Doubt: in.Doubt, Link: in.Link, LinkText: in.LinkText, PriceCents: in.PriceCents, Details: in.Details, Official: in.Official, AddPhotos: in.AddPhotos, RemovePhotos: in.RemovePhotos,
 		}))
@@ -156,14 +168,22 @@ func addPieceTools(s *sdk.Server, cfg Config) {
 		Name: "remover_peca", Title: "Remover peça", Annotations: removes,
 		Description: "Tira uma peça do closet. Dá para trazer de volta com desfazer.",
 	}, func(ctx context.Context, req *sdk.CallToolRequest, in pieceRef) (*sdk.CallToolResult, change, error) {
-		return done(cfg.Closet.Remove(ctx, account(req), in.ID))
+		closet, err := cfg.closet(ctx, req)
+		if err != nil {
+			return nil, change{}, err
+		}
+		return done(closet.Remove(ctx, account(req), in.ID))
 	})
 
 	sdk.AddTool(s, &sdk.Tool{
 		Name: "historico", Title: "Ver histórico", Annotations: readOnly,
 		Description: "Mostra as últimas mudanças, da mais nova para a mais antiga, com o mudanca_id usado em desfazer.",
-	}, func(ctx context.Context, _ *sdk.CallToolRequest, in historyInput) (*sdk.CallToolResult, history, error) {
-		changes, err := cfg.Closet.History(ctx, in.ID, in.Limit)
+	}, func(ctx context.Context, req *sdk.CallToolRequest, in historyInput) (*sdk.CallToolResult, history, error) {
+		closet, err := cfg.closet(ctx, req)
+		if err != nil {
+			return nil, history{}, err
+		}
+		changes, err := closet.History(ctx, in.ID, in.Limit)
 		if err != nil {
 			return nil, history{}, publicError(cfg.Logger, err)
 		}
@@ -178,9 +198,26 @@ func addPieceTools(s *sdk.Server, cfg Config) {
 		Name: "desfazer", Title: "Desfazer mudança", Annotations: writes,
 		Description: "Desfaz uma mudança (inclusive uma remoção), se a peça não mudou depois dela.",
 	}, func(ctx context.Context, req *sdk.CallToolRequest, in changeRef) (*sdk.CallToolResult, change, error) {
-		return done(cfg.Closet.Undo(ctx, account(req), in.ID))
+		closet, err := cfg.closet(ctx, req)
+		if err != nil {
+			return nil, change{}, err
+		}
+		return done(closet.Undo(ctx, account(req), in.ID))
 	})
 }
+
+// closet opens the closet of the person who logged in. It is the only way the
+// tools reach one, and nothing Claude sends can choose another.
+func (cfg Config) closet(ctx context.Context, req *sdk.CallToolRequest) (*domain.Closet, error) {
+	c, err := cfg.Closets.Of(ctx, account(req))
+	if err != nil {
+		return nil, publicError(cfg.Logger, err)
+	}
+	return c, nil
+}
+
+// LocalAccount stands for whoever connects when the login is turned off.
+const LocalAccount = "local@localhost"
 
 // account is the e-mail Cloudflare Access verified for this request.
 func account(req *sdk.CallToolRequest) string {
@@ -189,12 +226,12 @@ func account(req *sdk.CallToolRequest) string {
 			return email
 		}
 	}
-	return "sem login (modo local)"
+	return LocalAccount
 }
 
 // publicErrors carry messages written for the person.
 var publicErrors = []error{
 	domain.ErrPieceNotFound, domain.ErrNoChange, domain.ErrNoName, domain.ErrTextTooLong, domain.ErrBadLink, domain.ErrBadPrice, domain.ErrTooManyNames, domain.ErrTooManyDetails, domain.ErrTooManyPhotos,
-	domain.ErrChangeNotFound, domain.ErrConflict,
+	domain.ErrChangeNotFound, domain.ErrConflict, domain.ErrNoCloset,
 	domain.ErrPhotoUnsupported, domain.ErrPhotoTooLarge, domain.ErrPhotoNotFound,
 }

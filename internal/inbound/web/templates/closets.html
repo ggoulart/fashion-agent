@@ -1,0 +1,8 @@
+{{define "content"}}<main>
+<header>
+<img class="art" src="{{asset "art.svg"}}" alt="" width="390" height="222">
+<h1 class="brand">Fashion Agent</h1>
+<p class="sub">Concierge de estilo</p>
+</header>
+<nav class="closets" aria-label="Closets">{{range .Closets}}<a class="btn main" href="/{{.Slug}}/">{{.Name}}</a>{{else}}<p class="empty">Nenhum closet ainda.</p>{{end}}</nav>
+</main>{{end}}

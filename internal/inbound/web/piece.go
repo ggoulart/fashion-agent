@@ -25,7 +25,7 @@ type (
 func newPiecePage(p domain.Piece) piecePage {
 	page := piecePage{Title: p.Name, Piece: p}
 	for _, id := range p.Photos {
-		page.Photos = append(page.Photos, photoURL(id))
+		page.Photos = append(page.Photos, "../"+photoURL(id))
 	}
 	page.Tags = slices.Concat(nonEmpty(p.Type), p.Colors, p.Weathers, p.Occasions, nonEmpty(p.Brand))
 	if u, err := url.Parse(p.Link); err == nil && p.Link != "" {

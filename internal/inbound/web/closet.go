@@ -76,7 +76,7 @@ type (
 		Cards     []card
 	}
 	closetPage struct {
-		Title             string
+		Title             string // the closet's name
 		Tabs              []link
 		Tab, Group, Text  string
 		Dimensions        []dimension
@@ -89,8 +89,9 @@ type (
 	}
 )
 
-func newClosetPage(all []domain.Piece, q url.Values) closetPage {
-	page := closetPage{Title: "Closet", Tab: q.Get("aba"), Text: strings.TrimSpace(q.Get("busca")), Total: len(all)}
+// newClosetPage uses addresses relative to the closet's own, /name/.
+func newClosetPage(name string, all []domain.Piece, q url.Values) closetPage {
+	page := closetPage{Title: name, Tab: q.Get("aba"), Text: strings.TrimSpace(q.Get("busca")), Total: len(all)}
 	for _, t := range []struct{ key, label string }{{"", "Tudo"}, {"roupas", "Roupas"}, {"calcados", "Calçados"}, {"looks", "Looks"}} {
 		page.Tabs = append(page.Tabs, link{t.label, pageURL("aba", t.key), t.key == page.Tab})
 	}
@@ -177,7 +178,7 @@ func cards(ps []domain.Piece) []card {
 	return out
 }
 
-func photoURL(id string) string { return "/fotos/" + id + ".jpg" }
+func photoURL(id string) string { return "fotos/" + id + ".jpg" }
 
 // pageURL is the closet page with these parameters, leaving out the empty ones.
 func pageURL(params ...string) string {
@@ -204,9 +205,9 @@ func without(q url.Values, key, value string) string {
 
 func toURL(q url.Values) string {
 	if len(q) == 0 {
-		return "/"
+		return "./"
 	}
-	return "/?" + q.Encode()
+	return "./?" + q.Encode()
 }
 
 func nonEmpty(s string) []string {

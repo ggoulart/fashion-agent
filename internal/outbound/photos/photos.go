@@ -13,6 +13,8 @@ import (
 	"net/http"
 	"os"
 	"regexp"
+	"strconv"
+	"strings"
 	"sync"
 
 	"github.com/ggoulart/fashion-agent/internal/domain"
@@ -30,9 +32,12 @@ const (
 
 var validID = regexp.MustCompile(`^[0-9a-f]{32}$`)
 
-var _ domain.Photos = (*Store)(nil)
+var (
+	_ domain.Albums = (*Store)(nil)
+	_ domain.Photos = album{}
+)
 
-// Store keeps photos as JPEG files in a single directory.
+// Store keeps photos as JPEG files, in one directory per closet.
 type Store struct {
 	root *os.Root
 	// Decoding a phone photo takes hundreds of MB; do one at a time.
@@ -47,14 +52,52 @@ func Open(dir string) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Store{root: root}, nil
+	s := &Store{root: root}
+	if err := s.adoptLoose(); err != nil {
+		root.Close()
+		return nil, err
+	}
+	return s, nil
+}
+
+// adoptLoose moves the photos from before there were several closets to the
+// first one.
+func (s *Store) adoptLoose() error {
+	files, err := fs.ReadDir(s.root.FS(), ".")
+	if err != nil {
+		return err
+	}
+	for _, f := range files {
+		id, isPhoto := strings.CutSuffix(f.Name(), ".jpg")
+		if !isPhoto || !validID.MatchString(id) {
+			continue
+		}
+		if err := s.root.MkdirAll("1", 0o750); err != nil {
+			return err
+		}
+		if err := s.root.Rename(f.Name(), "1/"+f.Name()); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// Album returns the photos of one closet.
+func (s *Store) Album(closetID int64) (domain.Photos, error) {
+	dir := strconv.FormatInt(closetID, 10)
+	return album{s, dir + "/"}, s.root.MkdirAll(dir, 0o750)
+}
+
+type album struct {
+	*Store
+	dir string
 }
 
 func (s *Store) Close() error { return s.root.Close() }
 
 // Save normalizes raw and stores it under id. Re-encoding drops all metadata,
 // including the GPS position phones embed.
-func (s *Store) Save(id string, raw []byte) error {
+func (s album) Save(id string, raw []byte) error {
 	if !validID.MatchString(id) {
 		return domain.ErrPhotoNotFound
 	}
@@ -65,11 +108,11 @@ func (s *Store) Save(id string, raw []byte) error {
 		return err
 	}
 	// Write then rename, so a crash can't leave a half-written photo.
-	tmp := id + ".tmp"
+	tmp := s.dir + id + ".tmp"
 	if err := s.root.WriteFile(tmp, out, 0o640); err != nil {
 		return err
 	}
-	if err := s.root.Rename(tmp, id+".jpg"); err != nil {
+	if err := s.root.Rename(tmp, s.dir+id+".jpg"); err != nil {
 		s.root.Remove(tmp)
 		return err
 	}
@@ -77,11 +120,11 @@ func (s *Store) Save(id string, raw []byte) error {
 }
 
 // Load returns the stored JPEG.
-func (s *Store) Load(id string) ([]byte, error) {
+func (s album) Load(id string) ([]byte, error) {
 	if !validID.MatchString(id) {
 		return nil, domain.ErrPhotoNotFound
 	}
-	b, err := s.root.ReadFile(id + ".jpg")
+	b, err := s.root.ReadFile(s.dir + id + ".jpg")
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, domain.ErrPhotoNotFound
 	}
@@ -89,11 +132,11 @@ func (s *Store) Load(id string) ([]byte, error) {
 }
 
 // Check returns ErrPhotoNotFound unless a photo is stored under id.
-func (s *Store) Check(id string) error {
+func (s album) Check(id string) error {
 	if !validID.MatchString(id) {
 		return domain.ErrPhotoNotFound
 	}
-	_, err := s.root.Stat(id + ".jpg")
+	_, err := s.root.Stat(s.dir + id + ".jpg")
 	if errors.Is(err, fs.ErrNotExist) {
 		return domain.ErrPhotoNotFound
 	}

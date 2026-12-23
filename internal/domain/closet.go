@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-// Pieces is where pieces and their history are kept.
+// Pieces is where the pieces of one closet and their history are kept.
 type Pieces interface {
 	List(ctx context.Context, removed bool) ([]Piece, error)
 	// Create stores c.After as a new piece and records c, filling in c.After.ID and c.ID.
@@ -22,7 +22,7 @@ type Pieces interface {
 	FindChange(ctx context.Context, id int64) (Change, error)
 }
 
-// Photos is where the pictures are kept.
+// Photos is where the pictures of one closet are kept.
 type Photos interface {
 	Save(id string, raw []byte) error
 	Load(id string) ([]byte, error)
@@ -32,12 +32,9 @@ type Photos interface {
 
 // Closet is everything a person can do with their wardrobe.
 type Closet struct {
+	Info
 	pieces Pieces
 	photos Photos
-}
-
-func NewCloset(pieces Pieces, photos Photos) *Closet {
-	return &Closet{pieces: pieces, photos: photos}
 }
 
 // Search returns the matching pieces ordered by number.

@@ -7,9 +7,9 @@ import (
 
 func TestTicketsExpire(t *testing.T) {
 	now := time.Now()
-	u := NewUploads("https://x/", nil, nil)
+	u := NewUploads("https://x/", nil)
 	u.now = func() time.Time { return now }
-	link, err := u.create()
+	link, err := u.create(nil)
 	if err != nil {
 		t.Fatal(err)
 	}

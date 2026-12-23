@@ -13,17 +13,25 @@ import (
 	"github.com/ggoulart/fashion-agent/internal/domain"
 )
 
-func open(t *testing.T, path string) *Store {
+// open returns the first closet of the database, creating it if needed.
+func open(t *testing.T, path string) closet {
 	t.Helper()
 	s, err := Open(path)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { s.Close() })
-	return s
+	if all, err := s.Closets(t.Context()); err != nil {
+		t.Fatal(err)
+	} else if len(all) == 0 {
+		if err := s.CreateCloset(t.Context(), "um", "Um"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return closet{s, 1}
 }
 
-func create(t *testing.T, s *Store, p domain.Piece) domain.Change {
+func create(t *testing.T, s closet, p domain.Piece) domain.Change {
 	t.Helper()
 	if p.Details == nil {
 		p.Details = map[string]string{}

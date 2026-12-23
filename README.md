@@ -1,7 +1,7 @@
 # fashion-agent
 
 O closet: um guarda-roupa digital com site interno e um agente no app do Claude.
-O site só mostra as peças; as mudanças são feitas pelo agente.
+O site só mostra as peças; as mudanças são feitas pelo agente. Cada pessoa tem o seu closet.
 
 ## Rodar no Mac
 
@@ -39,6 +39,19 @@ Arquitetura hexagonal: `inbound` e `outbound` dependem de `domain`, nunca o cont
 Os links de upload (`/upload/...`) funcionam sem login, então o Access precisa de uma
 exceção só para esse caminho. Mantenha desligado se não for usar.
 
+## Closets e usuários
+
+No site, cada closet tem um endereço (`/nome/`), e `/` mostra a lista. No agente, o e-mail
+verificado pelo login decide qual closet abre: nenhuma ação aceita escolher outro, e quem não
+tem closet é recusado. Sem login (modo local), o agente usa o primeiro closet.
+
+    closet list
+    closet create ENDEREÇO NOME
+    closet rename ENDEREÇO NOVO-ENDEREÇO NOME
+    closet assign E-MAIL ENDEREÇO
+
+No servidor: `docker compose exec closet /closet list`. Pode rodar com o site no ar.
+
 ## Ações do agente
 
 - Peças: `listar_pecas`, `adicionar_peca`, `editar_peca`, `remover_peca`
@@ -52,10 +65,11 @@ A caixa embute o cliente oficial `@modelcontextprotocol/ext-apps` 1.7.5 (MIT), e
 
 ## Dados
 
-As tabelas são `pieces` (peças), `types`, `brands`, `colors`, `weathers` e `occasions`
+As tabelas são `closets`, `users` (e-mail e closet de cada um), `pieces` (peças), `types`, `brands`, `colors`, `weathers` e `occasions`
 (categorias), `piece_colors`, `piece_weathers` e `piece_occasions` (ligações), `piece_details`
-(ficha da loja), `photos` e `changes` (histórico). Cada categoria tem uma grafia só: "adidas" vira a "Adidas" que já existe.
+(ficha da loja), `photos` e `changes` (histórico).
+Cada closet numera as suas peças a partir de 1 (`number`); as categorias servem a todos. Cada categoria tem uma grafia só: "adidas" vira a "Adidas" que já existe.
 
 Em `CLOSET_DATA_DIR`: `closet.db` (SQLite, com os arquivos `-wal` e `-shm` ao lado) e
-`photos/`. Nada é apagado: remover só esconde a peça, e toda mudança guarda o antes e o
+`photos/`, com uma pasta por closet. Nada é apagado: remover só esconde a peça, e toda mudança guarda o antes e o
 depois, então pode ser desfeita.
