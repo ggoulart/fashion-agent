@@ -42,14 +42,14 @@ func TestEverythingSurvivesReopening(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "closet.db")
 	s := open(t, path)
 	added := create(t, s, domain.Piece{Name: "'); DROP TABLE pieces; --", Type: "t", Colors: []string{"c", "a"}, Weathers: []string{"w"},
-		Occasions: []string{"o", "b"}, Brand: "b", Doubt: "d", Link: "https://loja.example/x", LinkText: "Loja",
+		Occasions: []string{"o", "b"}, Brand: "b", Doubt: "d", Link: "https://loja.example/x", LinkText: "Loja", PriceCents: 3150,
 		Details: map[string]string{"Material": "lã", "Cano": "33"}, Official: true, Photos: []string{"x", "y"}})
 	edited, err := s.Update(t.Context(), added.After.N, func(p domain.Piece) (domain.Change, error) {
 		if !reflect.DeepEqual(p, added.After) {
 			t.Errorf("current piece = %+v, want %+v", p, added.After)
 		}
 		after := p
-		after.Name, after.Photos, after.Removed = "Saia", []string{}, true
+		after.Name, after.Photos, after.Removed, after.PriceCents = "Saia", []string{}, true, 0
 		after.Details = map[string]string{"Material": "seda"}
 		return domain.Change{When: added.When, Who: "ele", Action: domain.Edited, Before: &p, After: after}, nil
 	})
@@ -161,6 +161,67 @@ func TestTextColumnsBecomeCategories(t *testing.T) {
 	s := open(t, path)
 	if n := create(t, s, domain.Piece{Name: "Nova"}).After.N; n != 10 {
 		t.Errorf("next piece is %d, want 10", n)
+	}
+}
+
+func TestPriceLeavesTheLinkText(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "closet.db")
+	raw, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw.SetMaxOpenConns(1)
+	tx, err := raw.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range migrations[:4] {
+		if err := m(t.Context(), tx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want := map[string]domain.Piece{
+		"Top na Loja · €22,99":             {LinkText: "Top na Loja", PriceCents: 2299},
+		"Vestido · €43 (antes €72)":        {LinkText: "Vestido", PriceCents: 4300},
+		"A · B · €31,05 (preço cheio €42)": {LinkText: "A · B", PriceCents: 3105},
+		"Loja":              {LinkText: "Loja"},
+		"Loja · €20 ou €30": {LinkText: "Loja · €20 ou €30"}, // unclear, so left alone
+		"":                  {},
+	}
+	for text := range want {
+		if _, err := tx.Exec("INSERT INTO pieces (name, doubt, removed, link_text) VALUES (?1, '', 0, ?1)", text); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tx.Exec(`INSERT INTO changes (n, at, who, action, before, after) VALUES (last_insert_rowid(), '2026-12-22T00:00:00Z', 'ela', 'editou',
+			json_object('n', last_insert_rowid(), 'name', ?1),
+			json_object('n', last_insert_rowid(), 'name', ?1, 'colors', json('[]'), 'weathers', json('[]'), 'occasions', json('[]'), 'photos', json('[]'), 'link_text', ?1))`, text); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := tx.Exec("PRAGMA user_version = 4"); err != nil {
+		t.Fatal(err)
+	}
+	if err := errors.Join(tx.Commit(), raw.Close()); err != nil {
+		t.Fatal(err)
+	}
+
+	s := open(t, path)
+	pieces, err := s.List(t.Context(), false)
+	if err != nil || len(pieces) != len(want) {
+		t.Fatalf("%d pieces, %v", len(pieces), err)
+	}
+	for _, p := range pieces {
+		if w := want[p.Name]; p.LinkText != w.LinkText || p.PriceCents != w.PriceCents {
+			t.Errorf("%q became %q, %d", p.Name, p.LinkText, p.PriceCents)
+		}
+		// Undo compares the history with the piece, so both must read the same.
+		if h, err := s.History(t.Context(), p.N, 1); err != nil || !reflect.DeepEqual(h[0].After, p) || h[0].Before.PriceCents != 0 {
+			t.Errorf("history of %q = %+v, %v", p.Name, h, err)
+		}
+	}
+	var unknown int
+	if err := s.db.QueryRow("SELECT count(*) FROM pieces WHERE price_cents IS NULL").Scan(&unknown); err != nil || unknown != 3 {
+		t.Errorf("%d pieces without a price, want 3 (%v)", unknown, err)
 	}
 }
 

@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/ggoulart/fashion-agent/internal/domain"
@@ -51,6 +53,8 @@ CREATE TABLE piece_details (
 	PRIMARY KEY (n, label)
 ) STRICT, WITHOUT ROWID;
 ALTER TABLE pieces ADD COLUMN official INTEGER NOT NULL DEFAULT 0; -- the first photo is the shop's`),
+
+	priceOutOfLinkText,
 }
 
 func (s *Store) migrate() error {
@@ -182,6 +186,48 @@ ALTER TABLE pieces DROP COLUMN weather;
 ALTER TABLE pieces DROP COLUMN occasion;
 ALTER TABLE pieces DROP COLUMN brand;
 ALTER TABLE pieces DROP COLUMN photos;`)(ctx, tx)
+}
+
+// linkPrice matches "Product · €31,50 (antes €42)": the product, euros and cents.
+var linkPrice = regexp.MustCompile(`^(.+?) · €(\d{1,5})(?:,(\d{2}))?(?: \((?:antes|preço cheio) €[\d,]+\))?$`)
+
+// priceOutOfLinkText gives the price its own column, NULL when unknown, and
+// rewrites the history to match.
+func priceOutOfLinkText(ctx context.Context, tx *sql.Tx) error {
+	if err := script("ALTER TABLE pieces ADD COLUMN price_cents INTEGER CHECK (price_cents > 0)")(ctx, tx); err != nil {
+		return err
+	}
+	texts := `SELECT link_text FROM pieces
+		UNION SELECT before ->> 'link_text' FROM changes WHERE before ->> 'link_text' IS NOT NULL
+		UNION SELECT after ->> 'link_text' FROM changes WHERE after ->> 'link_text' IS NOT NULL`
+	rows, err := tx.QueryContext(ctx, texts)
+	all, err := collect(rows, err, func(s scanner) (t string, err error) { return t, s.Scan(&t) })
+	if err != nil {
+		return err
+	}
+	for _, old := range all {
+		m := linkPrice.FindStringSubmatch(old)
+		if m == nil {
+			continue
+		}
+		cents, err := strconv.ParseInt(m[2]+(m[3] + "00")[:2], 10, 64)
+		if err != nil {
+			return err
+		}
+		if cents == 0 {
+			continue
+		}
+		for _, q := range []string{
+			"UPDATE pieces SET link_text = ?1, price_cents = ?2 WHERE link_text = ?3",
+			"UPDATE changes SET before = json_set(before, '$.link_text', ?1, '$.price_cents', ?2) WHERE before ->> 'link_text' = ?3",
+			"UPDATE changes SET after = json_set(after, '$.link_text', ?1, '$.price_cents', ?2) WHERE after ->> 'link_text' = ?3",
+		} {
+			if _, err := tx.ExecContext(ctx, q, m[1], cents, old); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // fromTextPiece reads a piece as written up to version 2, where "Preto e

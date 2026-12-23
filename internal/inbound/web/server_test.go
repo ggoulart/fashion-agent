@@ -35,7 +35,7 @@ func get(t *testing.T, url string) (int, string, *httptest.ResponseRecorder) {
 	h, err := NewHandler(domain.NewCloset(fakePieces{all: []domain.Piece{
 		{N: 1, Name: "Regata", Type: "Blusa", Colors: []string{"Preto"}, Weathers: []string{"Calor"}, Brand: "Adidas"},
 		{N: 2, Name: "Blusa de lã", Type: "Tricô", Colors: []string{"Preto", "Branco"}, Weathers: []string{"Frio"}, Official: true,
-			Photos: []string{photoID, photoID}, Link: "https://www.loja.example/x?a=1&b=2", LinkText: "Loja · €31,50 (preço cheio €42)",
+			Photos: []string{photoID, photoID}, Link: "https://www.loja.example/x?a=1&b=2", LinkText: "Tricô Loja", PriceCents: 3105,
 			Details: map[string]string{"Decote": "V", "Ajuste": "Slim", "Material": "lã"}},
 		{N: 3, Name: `<script>alert(1)</script>`, Type: "Bota", Colors: []string{"Cinza"}, Weathers: []string{"Frio"}},
 		{N: 14, Name: "Capa", Type: "Capa"},
@@ -82,7 +82,7 @@ func TestClosetFilters(t *testing.T) {
 
 func TestPiecePage(t *testing.T) {
 	_, body, _ := get(t, "/pecas/2")
-	for _, want := range []string{"<b>€31,50</b>", "<span>loja.example</span>", `href="https://www.loja.example/x?a=1&amp;b=2"`, "/fotos/" + photoID + ".jpg"} {
+	for _, want := range []string{"<b>€31,05</b>", "Tricô Loja", "<span>loja.example</span>", `href="https://www.loja.example/x?a=1&amp;b=2"`, "/fotos/" + photoID + ".jpg"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("page has no %s", want)
 		}

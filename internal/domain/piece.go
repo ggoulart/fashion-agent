@@ -20,6 +20,7 @@ const (
 	maxPhotos  = 10
 	maxNames   = 20
 	maxDetails = 20
+	maxPrice   = 100_000_00 // cents
 )
 
 // These messages are shown to the person as they are.
@@ -31,32 +32,35 @@ var (
 	ErrTooManyNames   = fmt.Errorf("o limite é %d cores, temperaturas ou ocasiões por peça", maxNames)
 	ErrTooManyDetails = fmt.Errorf("o limite é %d detalhes por peça", maxDetails)
 	ErrBadLink        = fmt.Errorf("o link precisa ser um endereço completo, começando com https:// ou http://, de até %d caracteres", maxLink)
+	ErrBadPrice       = errors.New("o preço precisa ser em centavos de euro, de 0 a 10000000 (€100.000,00)")
 	ErrTooManyPhotos  = fmt.Errorf("o limite é %d fotos por peça", maxPhotos)
 )
 
 // Piece is one piece of clothing. Type, Brand, Colors, Weathers and Occasions
 // are categories shared between pieces: the store keeps one spelling of each.
 type Piece struct {
-	N         int64
-	Name      string
-	Type      string
-	Colors    []string // the main one first
-	Weathers  []string
-	Occasions []string
-	Brand     string
-	Doubt     string            // what is still to be confirmed about it
-	Link      string            // web address of the piece in a shop
-	LinkText  string            // what to show for Link, such as the shop and price
-	Details   map[string]string // what the shop says about it, such as "Material": "100% algodão"
-	Official  bool              // the first photo is the shop's
-	Photos    []string
-	Removed   bool
+	N          int64
+	Name       string
+	Type       string
+	Colors     []string // the main one first
+	Weathers   []string
+	Occasions  []string
+	Brand      string
+	Doubt      string            // what is still to be confirmed about it
+	Link       string            // web address of the piece in a shop
+	LinkText   string            // what to show for Link, such as the product's name there
+	PriceCents int64             // in euros; 0 if unknown
+	Details    map[string]string // what the shop says about it, such as "Material": "100% algodão"
+	Official   bool              // the first photo is the shop's
+	Photos     []string
+	Removed    bool
 }
 
 // Edit changes only the fields that are set. A list that isn't nil replaces the
 // current one, so an empty one clears it.
 type Edit struct {
 	Name, Type, Brand, Doubt, Link, LinkText *string
+	PriceCents                               *int64
 	Official                                 *bool
 	Details                                  map[string]string // only these labels change; an empty value removes one
 	Colors, Weathers, Occasions              []string
@@ -79,6 +83,9 @@ func (p Piece) with(e Edit) Piece {
 		if f.src != nil {
 			*f.dst = f.src
 		}
+	}
+	if e.PriceCents != nil {
+		p.PriceCents = *e.PriceCents
 	}
 	if e.Official != nil {
 		p.Official = *e.Official
@@ -145,6 +152,9 @@ func (p Piece) clean() (Piece, error) {
 		p.LinkText = ""
 	} else if !validLink(p.Link) {
 		return p, ErrBadLink
+	}
+	if p.PriceCents < 0 || p.PriceCents > maxPrice {
+		return p, ErrBadPrice
 	}
 	photos := []string{}
 	for _, id := range p.Photos {

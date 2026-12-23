@@ -305,3 +305,20 @@ func TestLink(t *testing.T) {
 		t.Errorf("clearing the link: %+v, %v", ch.After, err)
 	}
 }
+
+func TestPrice(t *testing.T) {
+	c, price, none := newCloset(t), int64(4300), int64(0)
+	n := add(t, c, Piece{Name: "Saia", PriceCents: 2299}).After.N
+	ch, err := c.Edit(t.Context(), "ela", n, Edit{PriceCents: &price})
+	if err != nil || ch.Before.PriceCents != 2299 || ch.After.PriceCents != 4300 {
+		t.Errorf("edit: %+v, %v", ch, err)
+	}
+	for _, bad := range []int64{-1, maxPrice + 1} {
+		if _, err := c.Edit(t.Context(), "ela", n, Edit{PriceCents: &bad}); !errors.Is(err, ErrBadPrice) {
+			t.Errorf("price %d: err = %v", bad, err)
+		}
+	}
+	if ch, err := c.Edit(t.Context(), "ela", n, Edit{PriceCents: &none}); err != nil || ch.After.PriceCents != 0 {
+		t.Errorf("clearing the price: %+v, %v", ch.After, err)
+	}
+}

@@ -12,20 +12,21 @@ import (
 // type must keep its fields, in the same order.
 type (
 	piece struct {
-		N         int64             `json:"n"`
-		Name      string            `json:"peca"`
-		Type      string            `json:"tipo"`
-		Colors    []string          `json:"cores"`
-		Weathers  []string          `json:"temperaturas"`
-		Occasions []string          `json:"ocasioes"`
-		Brand     string            `json:"marca"`
-		Doubt     string            `json:"conferir" jsonschema:"dúvida ainda em aberto sobre a peça"`
-		Link      string            `json:"link" jsonschema:"endereço da peça na loja"`
-		LinkText  string            `json:"link_texto" jsonschema:"texto do link, como loja e preço"`
-		Details   map[string]string `json:"detalhes" jsonschema:"ficha da loja, por exemplo Material: 100% algodão"`
-		Official  bool              `json:"foto_oficial" jsonschema:"true se a primeira foto é a da loja"`
-		Photos    []string          `json:"fotos" jsonschema:"foto_id de cada foto"`
-		Removed   bool              `json:"removida"`
+		N          int64             `json:"n"`
+		Name       string            `json:"peca"`
+		Type       string            `json:"tipo"`
+		Colors     []string          `json:"cores"`
+		Weathers   []string          `json:"temperaturas"`
+		Occasions  []string          `json:"ocasioes"`
+		Brand      string            `json:"marca"`
+		Doubt      string            `json:"conferir" jsonschema:"dúvida ainda em aberto sobre a peça"`
+		Link       string            `json:"link" jsonschema:"endereço da peça na loja"`
+		LinkText   string            `json:"link_texto" jsonschema:"texto do link, como o nome do produto na loja"`
+		PriceCents int64             `json:"preco_centavos" jsonschema:"preço em centavos de euro: 4300 é €43,00; 0 se não se sabe"`
+		Details    map[string]string `json:"detalhes" jsonschema:"ficha da loja, por exemplo Material: 100% algodão"`
+		Official   bool              `json:"foto_oficial" jsonschema:"true se a primeira foto é a da loja"`
+		Photos     []string          `json:"fotos" jsonschema:"foto_id de cada foto"`
+		Removed    bool              `json:"removida"`
 	}
 	change struct {
 		ID     int64  `json:"mudanca_id"`
@@ -48,18 +49,19 @@ type (
 		Pieces []piece `json:"pecas"`
 	}
 	addInput struct {
-		Name      string            `json:"peca" jsonschema:"nome curto da peça, por exemplo: Calça jeans reta"`
-		Type      string            `json:"tipo" jsonschema:"categoria, por exemplo: Blusa, Calça, Vestido, Casaco"`
-		Colors    []string          `json:"cores,omitempty" jsonschema:"uma cor por item, a principal primeiro; preto e branco são dois itens"`
-		Weathers  []string          `json:"temperaturas,omitempty" jsonschema:"Calor, Meia estação, Frio ou Camada"`
-		Occasions []string          `json:"ocasioes,omitempty" jsonschema:"por exemplo: Dia a dia, Home office, Formal, Designer, Fashion, Básico"`
-		Brand     string            `json:"marca,omitempty"`
-		Doubt     string            `json:"conferir,omitempty" jsonschema:"dúvida que ficou em aberto; vazio se não há"`
-		Link      string            `json:"link,omitempty" jsonschema:"endereço completo da peça na loja, com https://"`
-		LinkText  string            `json:"link_texto,omitempty" jsonschema:"texto do link, por exemplo: Zara · €29,95"`
-		Details   map[string]string `json:"detalhes,omitempty" jsonschema:"ficha da loja, por exemplo Material: 100% algodão"`
-		Official  bool              `json:"foto_oficial,omitempty" jsonschema:"true se a primeira foto é a da loja"`
-		Photos    []string          `json:"fotos,omitempty" jsonschema:"foto_id das fotos já enviadas"`
+		Name       string            `json:"peca" jsonschema:"nome curto da peça, por exemplo: Calça jeans reta"`
+		Type       string            `json:"tipo" jsonschema:"categoria, por exemplo: Blusa, Calça, Vestido, Casaco"`
+		Colors     []string          `json:"cores,omitempty" jsonschema:"uma cor por item, a principal primeiro; preto e branco são dois itens"`
+		Weathers   []string          `json:"temperaturas,omitempty" jsonschema:"Calor, Meia estação, Frio ou Camada"`
+		Occasions  []string          `json:"ocasioes,omitempty" jsonschema:"por exemplo: Dia a dia, Home office, Formal, Designer, Fashion, Básico"`
+		Brand      string            `json:"marca,omitempty"`
+		Doubt      string            `json:"conferir,omitempty" jsonschema:"dúvida que ficou em aberto; vazio se não há"`
+		Link       string            `json:"link,omitempty" jsonschema:"endereço completo da peça na loja, com https://"`
+		LinkText   string            `json:"link_texto,omitempty" jsonschema:"nome do produto na loja, sem o preço"`
+		PriceCents int64             `json:"preco_centavos,omitempty" jsonschema:"preço atual em centavos de euro: 4300 é €43,00"`
+		Details    map[string]string `json:"detalhes,omitempty" jsonschema:"ficha da loja, por exemplo Material: 100% algodão"`
+		Official   bool              `json:"foto_oficial,omitempty" jsonschema:"true se a primeira foto é a da loja"`
+		Photos     []string          `json:"fotos,omitempty" jsonschema:"foto_id das fotos já enviadas"`
 	}
 	editInput struct {
 		N            int64             `json:"n" jsonschema:"número da peça"`
@@ -71,7 +73,8 @@ type (
 		Brand        *string           `json:"marca,omitempty"`
 		Doubt        *string           `json:"conferir,omitempty" jsonschema:"texto vazio quando a dúvida for resolvida"`
 		Link         *string           `json:"link,omitempty" jsonschema:"endereço completo da peça na loja, com https://; vazio apaga também o link_texto"`
-		LinkText     *string           `json:"link_texto,omitempty" jsonschema:"texto do link, por exemplo: Zara · €29,95"`
+		LinkText     *string           `json:"link_texto,omitempty" jsonschema:"nome do produto na loja, sem o preço"`
+		PriceCents   *int64            `json:"preco_centavos,omitempty" jsonschema:"preço atual em centavos de euro: 4300 é €43,00; 0 apaga"`
 		Details      map[string]string `json:"detalhes,omitempty" jsonschema:"só os itens da ficha que mudam; texto vazio apaga o item"`
 		Official     *bool             `json:"foto_oficial,omitempty" jsonschema:"true se a primeira foto é a da loja"`
 		AddPhotos    []string          `json:"adicionar_fotos,omitempty" jsonschema:"foto_id a acrescentar"`
@@ -135,7 +138,7 @@ func addPieceTools(s *sdk.Server, cfg Config) {
 	}, func(ctx context.Context, req *sdk.CallToolRequest, in addInput) (*sdk.CallToolResult, change, error) {
 		return done(cfg.Closet.Add(ctx, account(req), domain.Piece{
 			Name: in.Name, Type: in.Type, Colors: in.Colors, Weathers: in.Weathers, Occasions: in.Occasions,
-			Brand: in.Brand, Doubt: in.Doubt, Link: in.Link, LinkText: in.LinkText, Details: in.Details, Official: in.Official, Photos: in.Photos,
+			Brand: in.Brand, Doubt: in.Doubt, Link: in.Link, LinkText: in.LinkText, PriceCents: in.PriceCents, Details: in.Details, Official: in.Official, Photos: in.Photos,
 		}))
 	})
 
@@ -145,7 +148,7 @@ func addPieceTools(s *sdk.Server, cfg Config) {
 	}, func(ctx context.Context, req *sdk.CallToolRequest, in editInput) (*sdk.CallToolResult, change, error) {
 		return done(cfg.Closet.Edit(ctx, account(req), in.N, domain.Edit{
 			Name: in.Name, Type: in.Type, Colors: in.Colors, Weathers: in.Weathers, Occasions: in.Occasions,
-			Brand: in.Brand, Doubt: in.Doubt, Link: in.Link, LinkText: in.LinkText, Details: in.Details, Official: in.Official, AddPhotos: in.AddPhotos, RemovePhotos: in.RemovePhotos,
+			Brand: in.Brand, Doubt: in.Doubt, Link: in.Link, LinkText: in.LinkText, PriceCents: in.PriceCents, Details: in.Details, Official: in.Official, AddPhotos: in.AddPhotos, RemovePhotos: in.RemovePhotos,
 		}))
 	})
 
@@ -191,7 +194,7 @@ func account(req *sdk.CallToolRequest) string {
 
 // publicErrors carry messages written for the person.
 var publicErrors = []error{
-	domain.ErrPieceNotFound, domain.ErrNoChange, domain.ErrNoName, domain.ErrTextTooLong, domain.ErrBadLink, domain.ErrTooManyNames, domain.ErrTooManyDetails, domain.ErrTooManyPhotos,
+	domain.ErrPieceNotFound, domain.ErrNoChange, domain.ErrNoName, domain.ErrTextTooLong, domain.ErrBadLink, domain.ErrBadPrice, domain.ErrTooManyNames, domain.ErrTooManyDetails, domain.ErrTooManyPhotos,
 	domain.ErrChangeNotFound, domain.ErrConflict,
 	domain.ErrPhotoUnsupported, domain.ErrPhotoTooLarge, domain.ErrPhotoNotFound,
 }

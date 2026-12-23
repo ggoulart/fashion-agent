@@ -1,9 +1,9 @@
 package web
 
 import (
+	"fmt"
 	"maps"
 	"net/url"
-	"regexp"
 	"slices"
 	"strings"
 
@@ -22,8 +22,6 @@ type (
 	}
 )
 
-var price = regexp.MustCompile(`€\s?\d[\d.,]*`)
-
 func newPiecePage(p domain.Piece) piecePage {
 	page := piecePage{Title: p.Name, Piece: p}
 	for _, id := range p.Photos {
@@ -32,7 +30,10 @@ func newPiecePage(p domain.Piece) piecePage {
 	page.Tags = slices.Concat(nonEmpty(p.Type), p.Colors, p.Weathers, p.Occasions, nonEmpty(p.Brand))
 	if u, err := url.Parse(p.Link); err == nil && p.Link != "" {
 		page.Shop = strings.TrimPrefix(u.Hostname(), "www.")
-		page.Price, page.Note = price.FindString(p.LinkText), p.LinkText
+		page.Note = p.LinkText
+	}
+	if p.PriceCents > 0 {
+		page.Price = fmt.Sprintf("€%d,%02d", p.PriceCents/100, p.PriceCents%100)
 	}
 	const first = "Material"
 	labels := slices.SortedFunc(maps.Keys(p.Details), func(a, b string) int {

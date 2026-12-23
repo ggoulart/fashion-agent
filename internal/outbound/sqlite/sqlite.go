@@ -23,20 +23,21 @@ var _ domain.Pieces = (*Store)(nil)
 // piece fixes the JSON written to the history, whatever happens to the
 // domain's names. Its fields must match domain.Piece.
 type piece struct {
-	N         int64             `json:"n"`
-	Name      string            `json:"name"`
-	Type      string            `json:"type"`
-	Colors    []string          `json:"colors"`
-	Weathers  []string          `json:"weathers"`
-	Occasions []string          `json:"occasions"`
-	Brand     string            `json:"brand"`
-	Doubt     string            `json:"doubt"`
-	Link      string            `json:"link"`
-	LinkText  string            `json:"link_text"`
-	Details   map[string]string `json:"details"`
-	Official  bool              `json:"official"`
-	Photos    []string          `json:"photos"`
-	Removed   bool              `json:"removed"`
+	N          int64             `json:"n"`
+	Name       string            `json:"name"`
+	Type       string            `json:"type"`
+	Colors     []string          `json:"colors"`
+	Weathers   []string          `json:"weathers"`
+	Occasions  []string          `json:"occasions"`
+	Brand      string            `json:"brand"`
+	Doubt      string            `json:"doubt"`
+	Link       string            `json:"link"`
+	LinkText   string            `json:"link_text"`
+	PriceCents int64             `json:"price_cents"`
+	Details    map[string]string `json:"details"`
+	Official   bool              `json:"official"`
+	Photos     []string          `json:"photos"`
+	Removed    bool              `json:"removed"`
 }
 
 // Open opens the database file, creating it if needed.
@@ -71,7 +72,7 @@ const (
 		(SELECT json_group_array(c.name ORDER BY l.position) FROM piece_weathers l JOIN weathers c ON c.id = l.weather_id WHERE l.n = p.n),
 		(SELECT json_group_array(c.name ORDER BY l.position) FROM piece_occasions l JOIN occasions c ON c.id = l.occasion_id WHERE l.n = p.n),
 		coalesce((SELECT name FROM brands WHERE id = p.brand_id), ''),
-		p.doubt, p.link, p.link_text,
+		p.doubt, p.link, p.link_text, coalesce(p.price_cents, 0),
 		(SELECT json_group_object(label, value) FROM piece_details WHERE n = p.n), p.official,
 		(SELECT json_group_array(id ORDER BY position) FROM photos WHERE n = p.n),
 		p.removed FROM pieces p`
@@ -104,8 +105,8 @@ func (s *Store) Create(ctx context.Context, c domain.Change) (domain.Change, err
 		}
 		p := c.After
 		res, err := tx.ExecContext(ctx, `INSERT INTO pieces
-			(name, type_id, brand_id, doubt, link, link_text, official, removed) VALUES (?,?,?,?,?,?,?,?)`,
-			p.Name, r.typeID, r.brandID, p.Doubt, p.Link, p.LinkText, p.Official, p.Removed)
+			(name, type_id, brand_id, doubt, link, link_text, price_cents, official, removed) VALUES (?,?,?,?,?,?,nullif(?,0),?,?)`,
+			p.Name, r.typeID, r.brandID, p.Doubt, p.Link, p.LinkText, p.PriceCents, p.Official, p.Removed)
 		if err != nil {
 			return err
 		}
@@ -140,8 +141,8 @@ func (s *Store) Update(ctx context.Context, n int64, decide func(domain.Piece) (
 		}
 		p := c.After
 		if _, err := tx.ExecContext(ctx, `UPDATE pieces SET name=?, type_id=?, brand_id=?,
-			doubt=?, link=?, link_text=?, official=?, removed=? WHERE n=?`,
-			p.Name, r.typeID, r.brandID, p.Doubt, p.Link, p.LinkText, p.Official, p.Removed, n); err != nil {
+			doubt=?, link=?, link_text=?, price_cents=nullif(?,0), official=?, removed=? WHERE n=?`,
+			p.Name, r.typeID, r.brandID, p.Doubt, p.Link, p.LinkText, p.PriceCents, p.Official, p.Removed, n); err != nil {
 			return err
 		}
 		if err := errors.Join(saveLists(ctx, tx, n, r, p.Photos), saveDetails(ctx, tx, n, p.Details)); err != nil {
@@ -198,7 +199,7 @@ func collect[T any](rows *sql.Rows, err error, scan func(scanner) (T, error)) ([
 
 func scanPiece(r scanner) (p domain.Piece, err error) {
 	var colors, weathers, occasions, details, photos string
-	if err = r.Scan(&p.N, &p.Name, &p.Type, &colors, &weathers, &occasions, &p.Brand, &p.Doubt, &p.Link, &p.LinkText, &details, &p.Official, &photos, &p.Removed); err != nil {
+	if err = r.Scan(&p.N, &p.Name, &p.Type, &colors, &weathers, &occasions, &p.Brand, &p.Doubt, &p.Link, &p.LinkText, &p.PriceCents, &details, &p.Official, &photos, &p.Removed); err != nil {
 		return p, err
 	}
 	return p, errors.Join(
