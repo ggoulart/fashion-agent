@@ -35,11 +35,13 @@ interfaces de `usecase/ports.go`. `domain` e `usecase` não conhecem o que está
 | `CLOSET_MCP_ADDR` | `127.0.0.1:8081` (`:8081` no Docker) | endereço do MCP |
 | `CLOSET_SITE_ADDR` | `127.0.0.1:8080` | endereço do site; **não tem login**, então só na rede de casa |
 | `CLOSET_DATA_DIR` | `data` (`/data` no Docker) | onde ficam o banco e as fotos |
-| `CLOSET_UPLOAD_LINKS` | desligado | `1` ativa links de upload de uso único |
+| `CLOSET_UPLOAD_LINKS` | desligado | `1` deixa o Claude enviar as fotos anexadas à conversa |
 | `CLOSET_PUBLIC_URL` | `http://127.0.0.1:8081` | base dos links de upload |
 
-Os links de upload (`/upload/...`) funcionam sem login, então o Access precisa de uma
-exceção só para esse caminho. Mantenha desligado se não for usar.
+Com `CLOSET_UPLOAD_LINKS=1`, o Claude cria um link temporário (30 fotos, 10 minutos) e envia os
+anexos pelo terminal dele. O link só recebe fotos e funciona sem login, então o Access precisa de uma
+exceção só para `/upload/`. Cada pessoa também libera o endereço no Claude, em Settings > Capabilities >
+Allowed websites. Sem isso, resta a caixa de `adicionar_foto`.
 
 ## Closets e usuários
 
@@ -62,7 +64,7 @@ No servidor: `docker compose exec closet /closet list`. Pode rodar com o site no
 - Histórico: `historico`, `desfazer`
 - Fotos: `adicionar_foto` (abre a caixa, até 30 fotos por vez), `salvar_foto` (só a caixa usa),
   `ver_foto`, `fotos_pendentes` (enviadas e nunca usadas em uma peça)
-  e, se ativado, `criar_link_upload`
+  e, se ativado, `criar_link_upload` (recebe os anexos da conversa)
 - `ping`
 
 A caixa embute o cliente oficial `@modelcontextprotocol/ext-apps` 1.7.5 (MIT), em

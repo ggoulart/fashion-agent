@@ -4,11 +4,10 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"errors"
-	"html/template"
 	"io"
 	"log/slog"
+	"maps"
 	"net/http"
-	"strings"
 	"sync"
 	"time"
 
@@ -17,129 +16,103 @@ import (
 )
 
 const (
-	uploadTTL        = 5 * time.Minute
-	maxPendingUpload = 20
+	uploadTTL     = 10 * time.Minute
+	photosPerLink = 30
+	maxLinks      = 20
+)
+
+var (
+	errBadLink      = domain.UserError("link inválido, vencido ou já usado em todas as fotos: peça outro com criar_link_upload")
+	errTooManyLinks = domain.UserError("muitos links abertos; tente de novo em alguns minutos")
 )
 
 type uploadLink struct {
-	URL    string `json:"url"`
-	FotoID string `json:"foto_id" jsonschema:"use em ver_foto depois do envio"`
+	URL   string `json:"url"`
+	Limit int    `json:"limite" jsonschema:"quantas fotos o link aceita"`
 }
 
 type ticket struct {
 	closet  *usecase.Closet
-	photoID string
+	left    int
 	expires time.Time
 }
 
-// Uploads accepts photos through one-time links. Its routes sit outside the
-// Access login, so the unguessable link is the only credential.
+// Uploads accepts photos through short-lived links. Its route sits outside
+// the Access login, so the unguessable link is the only credential.
 type Uploads struct {
 	baseURL string
 	log     *slog.Logger
 	now     func() time.Time
 
 	mu      sync.Mutex
-	tickets map[string]ticket
+	tickets map[string]*ticket
 }
 
 func NewUploads(baseURL string, log *slog.Logger) *Uploads {
-	return &Uploads{baseURL: trimSlash(baseURL), log: log, now: time.Now, tickets: map[string]ticket{}}
+	return &Uploads{baseURL: trimSlash(baseURL), log: log, now: time.Now, tickets: map[string]*ticket{}}
 }
 
 func (u *Uploads) create(closet *usecase.Closet) (uploadLink, error) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	for k, t := range u.tickets {
-		if u.now().After(t.expires) {
-			delete(u.tickets, k)
-		}
+	maps.DeleteFunc(u.tickets, func(_ string, t *ticket) bool { return !u.now().Before(t.expires) })
+	if len(u.tickets) >= maxLinks {
+		return uploadLink{}, errTooManyLinks
 	}
-	if len(u.tickets) >= maxPendingUpload {
-		return uploadLink{}, domain.UserError("muitos links abertos; tente de novo em alguns minutos")
-	}
-	token, id := rand.Text(), domain.NewPhotoID()
-	u.tickets[token] = ticket{closet: closet, photoID: id, expires: u.now().Add(uploadTTL)}
-	return uploadLink{URL: u.baseURL + "/upload/" + token, FotoID: id}, nil
+	token := rand.Text()
+	u.tickets[token] = &ticket{closet: closet, left: photosPerLink, expires: u.now().Add(uploadTTL)}
+	return uploadLink{URL: u.baseURL + "/upload/" + token, Limit: photosPerLink}, nil
 }
 
-func (u *Uploads) valid(token string) bool {
+func (u *Uploads) take(token string) (*ticket, error) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	t, ok := u.tickets[token]
-	return ok && u.now().Before(t.expires)
+	t := u.tickets[token]
+	if t == nil || t.left == 0 || !u.now().Before(t.expires) {
+		return nil, errBadLink
+	}
+	t.left--
+	return t, nil
 }
 
-func (u *Uploads) take(token string) (ticket, bool) {
+func (u *Uploads) giveBack(t *ticket) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	t, ok := u.tickets[token]
-	delete(u.tickets, token)
-	return t, ok && u.now().Before(t.expires)
+	t.left++
 }
 
-func (u *Uploads) giveBack(token string, t ticket) {
-	u.mu.Lock()
-	defer u.mu.Unlock()
-	u.tickets[token] = t
-}
-
-func (u *Uploads) Routes(mux *http.ServeMux) {
-	mux.HandleFunc("GET /upload/{token}", u.form)
-	mux.HandleFunc("POST /upload/{token}", u.receive)
-}
-
-var uploadPage = template.Must(template.New("").Parse(`<!doctype html><html lang="pt-BR"><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>Closet</title>
-<style>body{font:18px system-ui;margin:2rem auto;max-width:26rem;padding:0 1rem}input,button{font:inherit;margin:.5rem 0;width:100%}button{padding:.8rem}</style>
-<h1>Closet</h1><p>{{.Message}}</p>
-{{if .Form}}<form method="post" enctype="multipart/form-data"><input type="file" name="foto" accept="image/jpeg,image/png" required><button>Enviar foto</button></form>{{end}}`))
-
-func (u *Uploads) reply(w http.ResponseWriter, r *http.Request, status int, msg, id string, form bool) {
-	h := w.Header()
-	h.Set("Cache-Control", "no-store")
-	h.Set("Referrer-Policy", "no-referrer")
-	h.Set("X-Content-Type-Options", "nosniff")
-	if strings.Contains(r.Header.Get("Accept"), "text/html") {
-		h.Set("Content-Type", "text/html; charset=utf-8")
-		h.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'")
-		w.WriteHeader(status)
-		uploadPage.Execute(w, map[string]any{"Message": msg, "Form": form})
-		return
-	}
-	h.Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	json.NewEncoder(w).Encode(map[string]string{"mensagem": msg, "foto_id": id})
-}
-
-const badLink = "Link inválido ou vencido. Peça outro ao Claude."
-
-func (u *Uploads) form(w http.ResponseWriter, r *http.Request) {
-	if !u.valid(r.PathValue("token")) {
-		u.reply(w, r, http.StatusNotFound, badLink, "", false)
-		return
-	}
-	u.reply(w, r, http.StatusOK, "Escolha a foto da peça.", "", true)
-}
+func (u *Uploads) Routes(mux *http.ServeMux) { mux.HandleFunc("POST /upload/{token}", u.receive) }
 
 func (u *Uploads) receive(w http.ResponseWriter, r *http.Request) {
-	token := r.PathValue("token")
 	// Claim the link before reading the body: strangers can't make us buffer.
-	t, ok := u.take(token)
-	if !ok {
-		u.reply(w, r, http.StatusNotFound, badLink, "", false)
-		return
-	}
-	raw, err := readPhoto(w, r)
-	if err == nil {
-		err = t.closet.SavePhoto(t.photoID, raw)
-	}
+	t, err := u.take(r.PathValue("token"))
 	if err != nil {
-		u.giveBack(token, t)
-		u.reply(w, r, http.StatusBadRequest, "Não deu certo: "+publicError(u.log, err).Error(), "", true)
+		reply(w, http.StatusNotFound, map[string]string{"erro": err.Error()})
 		return
 	}
-	u.reply(w, r, http.StatusCreated, "Foto recebida! Volte à conversa com o Claude.", t.photoID, false)
+	id, err := saveUpload(t.closet, w, r)
+	if err != nil {
+		u.giveBack(t)
+		reply(w, http.StatusBadRequest, map[string]string{"erro": publicError(u.log, err).Error()})
+		return
+	}
+	reply(w, http.StatusCreated, photoRef{FotoID: id})
+}
+
+func reply(w http.ResponseWriter, status int, body any) {
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	json.NewEncoder(w).Encode(body)
+}
+
+func saveUpload(closet *usecase.Closet, w http.ResponseWriter, r *http.Request) (string, error) {
+	raw, err := readPhoto(w, r)
+	if err != nil {
+		return "", err
+	}
+	id := domain.NewPhotoID()
+	return id, closet.SavePhoto(id, raw)
 }
 
 func readPhoto(w http.ResponseWriter, r *http.Request) ([]byte, error) {

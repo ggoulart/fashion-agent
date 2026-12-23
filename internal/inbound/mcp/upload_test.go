@@ -14,11 +14,11 @@ func TestTicketsExpire(t *testing.T) {
 		t.Fatal(err)
 	}
 	token := link.URL[len("https://x/upload/"):]
-	if !u.valid(token) {
-		t.Fatal("fresh link refused")
+	if _, err := u.take(token); err != nil {
+		t.Fatalf("fresh link: %v", err)
 	}
 	now = now.Add(uploadTTL + time.Second)
-	if _, ok := u.take(token); ok || u.valid(token) {
-		t.Error("expired link accepted")
+	if _, err := u.take(token); err != errBadLink {
+		t.Errorf("expired link: %v", err)
 	}
 }

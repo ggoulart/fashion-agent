@@ -51,9 +51,10 @@ func addPhotoTools(s *sdk.Server, cfg Config) {
 
 	if cfg.Uploads != nil {
 		sdk.AddTool(s, &sdk.Tool{
-			Name: "criar_link_upload", Title: "Criar link de upload", Annotations: writes,
-			Description: "Cria um link que aceita uma única foto por 5 minutos. Para uma foto anexada ao chat, " +
-				"envie com: curl -F foto=@ARQUIVO LINK. Também pode ser aberto no navegador pela pessoa.",
+			Name: "criar_link_upload", Title: "Receber fotos anexadas", Annotations: writes,
+			Description: "Cria um link temporário para você mesmo enviar, pelo terminal, as fotos que a pessoa anexou à conversa. " +
+				"Aceita até 30 fotos por 10 minutos, uma por comando, só JPEG ou PNG (converta as outras antes): " +
+				"curl -sS -F foto=@ARQUIVO URL. Cada envio devolve o foto_id daquela foto.",
 		}, answering(cfg, func(_ context.Context, v visit, _ empty) (uploadLink, error) { return cfg.Uploads.create(v.Closet) }))
 	}
 }

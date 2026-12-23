@@ -328,13 +328,14 @@ func TestEachUserOnlyReachesTheirCloset(t *testing.T) {
 	pic := map[string]any{"imagem_base64": base64.StdEncoding.EncodeToString(photo(t))}
 	photoID := field(t, call(t, hers, "salvar_foto", pic), "foto_id")
 	link := call(t, hers, "criar_link_upload", nil)
-	if got := post(t, field(t, link, "url"), photo(t)); got != 201 {
-		t.Fatalf("upload: %d", got)
+	status, attached := post(t, field(t, link, "url"), photo(t))
+	if status != 201 {
+		t.Fatalf("upload: %d", status)
 	}
 	if got := result(hers, "fotos_pendentes", nil); fmt.Sprint(got["total"]) != "2" {
 		t.Errorf("before adding the piece, pending = %v", got)
 	}
-	saia := result(hers, "adicionar_peca", map[string]any{"peca": "Saia", "tipo": "Saia", "fotos": []string{photoID, field(t, link, "foto_id")}})
+	saia := result(hers, "adicionar_peca", map[string]any{"peca": "Saia", "tipo": "Saia", "fotos": []string{photoID, attached}})
 	hisPhoto := field(t, call(t, his, "salvar_foto", pic), "foto_id")
 	if got := result(hers, "fotos_pendentes", nil); fmt.Sprint(got["total"]) != "0" {
 		t.Errorf("her pending photos = %v", got)
@@ -421,7 +422,7 @@ func TestManage(t *testing.T) {
 	}
 }
 
-func post(t *testing.T, url string, content []byte) int {
+func post(t *testing.T, url string, content []byte) (status int, photoID string) {
 	t.Helper()
 	var b bytes.Buffer
 	mw := multipart.NewWriter(&b)
@@ -432,8 +433,10 @@ func post(t *testing.T, url string, content []byte) int {
 	if err != nil {
 		t.Fatal(err)
 	}
-	resp.Body.Close()
-	return resp.StatusCode
+	defer resp.Body.Close()
+	var got map[string]string
+	json.NewDecoder(resp.Body).Decode(&got)
+	return resp.StatusCode, got["foto_id"]
 }
 
 func TestUploadLinks(t *testing.T) {
@@ -441,29 +444,36 @@ func TestUploadLinks(t *testing.T) {
 	hdr := withHeader{"Cf-Access-Jwt-Assertion", a.token(t, a.key, nil)}
 
 	off := start(t, config{teamDomain: a.URL, aud: aud})
-	if got := post(t, off.URL+"/upload/"+domain.NewPhotoID(), photo(t)); got != 404 {
+	if got, _ := post(t, off.URL+"/upload/"+domain.NewPhotoID(), photo(t)); got != 404 {
 		t.Errorf("disabled: status %d", got)
+	}
+	if text := connect(t, off.URL, hdr).InitializeResult().Instructions; strings.Contains(text, "criar_link_upload") {
+		t.Error("disabled: the instructions mention the link")
 	}
 
 	srv := start(t, config{teamDomain: a.URL, aud: aud, uploads: true})
 	s := connect(t, srv.URL, hdr)
-	link := call(t, s, "criar_link_upload", nil)
-	url, id := field(t, link, "url"), field(t, link, "foto_id")
+	if text := s.InitializeResult().Instructions; !strings.Contains(text, "criar_link_upload") || strings.Contains(text, "não chega a este servidor") {
+		t.Errorf("instructions = %s", text)
+	}
+	url := field(t, call(t, s, "criar_link_upload", nil), "url")
 
-	if got := post(t, srv.URL+"/upload/"+domain.NewPhotoID(), photo(t)); got != 404 {
+	if got, _ := post(t, srv.URL+"/upload/"+domain.NewPhotoID(), photo(t)); got != 404 {
 		t.Errorf("made-up link: status %d", got)
 	}
-	if got := post(t, url, []byte("not a photo")); got != 400 {
-		t.Errorf("not a photo: status %d", got)
+	if got, id := post(t, url, []byte("not a photo")); got != 400 || id != "" {
+		t.Errorf("not a photo: status %d, id %q", got, id)
 	}
-	if got := post(t, url, photo(t)); got != 201 {
-		t.Errorf("retry with a photo: status %d", got)
+	seen := map[string]bool{}
+	for range 30 {
+		got, id := post(t, url, photo(t))
+		if got != 201 || seen[id] || call(t, s, "ver_foto", map[string]any{"foto_id": id}).IsError {
+			t.Fatalf("photo %d: status %d, id %q", len(seen)+1, got, id)
+		}
+		seen[id] = true
 	}
-	if got := post(t, url, photo(t)); got != 404 {
-		t.Errorf("second use: status %d", got)
-	}
-	if call(t, s, "ver_foto", map[string]any{"foto_id": id}).IsError {
-		t.Error("uploaded photo not readable")
+	if got, _ := post(t, url, photo(t)); got != 404 {
+		t.Errorf("one photo too many: status %d", got)
 	}
 }
 
