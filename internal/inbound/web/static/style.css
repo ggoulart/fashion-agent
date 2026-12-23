@@ -13,8 +13,9 @@ button,input{font:inherit;color:var(--fg);background:none;border:0;border-radius
 :focus-visible{outline:2px solid var(--hi);outline-offset:2px}
 h1,h2{font-weight:400;margin:0;color:var(--hi)}
 
-.art{display:block;width:100%;max-width:390px;height:auto;margin:auto}
-.brand{font-size:29px;line-height:1.2;text-align:center;letter-spacing:7px;text-indent:7px;text-transform:uppercase;margin-bottom:14px}
+.art{display:block;width:100%;max-width:390px;height:auto;margin:-10px auto 8px}
+.brand{font-size:29px;line-height:1.2;text-align:center;letter-spacing:7px;text-indent:7px;text-transform:uppercase}
+.sub{margin:6px 0 12px;text-align:center;font-size:12px;letter-spacing:5px;text-indent:5px;text-transform:uppercase;color:var(--mut)}
 .brand a{background:linear-gradient(100deg,#c4877a,#fbe0d3 40%,#d79b89 65%,#f2c4b2);-webkit-background-clip:text;background-clip:text;color:transparent}
 nav{display:flex;justify-content:space-around;max-width:648px;margin:0 auto;padding:0 12px;border-block:1px solid var(--line)}
 nav a{font-size:13px;letter-spacing:2px;text-transform:uppercase;padding:13px 4px 10px;border-bottom:1px solid transparent}nav a[aria-current]{color:var(--hi);border-color:var(--hi)}
