@@ -4,7 +4,9 @@ package web
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"embed"
+	"encoding/hex"
 	"errors"
 	"html/template"
 	"io/fs"
@@ -29,16 +31,23 @@ type site struct {
 // see every piece.
 func NewHandler(closet *domain.Closet, log *slog.Logger) (http.Handler, error) {
 	s := &site{closet: closet, log: log, pages: map[string]*template.Template{}}
+	static, err := fs.Sub(files, "static")
+	if err != nil {
+		return nil, err
+	}
+	// Proxies and browsers keep these files for long, so a new version of one
+	// needs a new address.
+	asset := func(name string) (string, error) {
+		b, err := fs.ReadFile(static, name)
+		sum := sha256.Sum256(b)
+		return "/static/" + name + "?v=" + hex.EncodeToString(sum[:6]), err
+	}
 	for _, page := range []string{"closet", "piece", "error"} {
-		t, err := template.ParseFS(files, "templates/layout.html", "templates/"+page+".html")
+		t, err := template.New("").Funcs(template.FuncMap{"asset": asset}).ParseFS(files, "templates/layout.html", "templates/"+page+".html")
 		if err != nil {
 			return nil, err
 		}
 		s.pages[page] = t
-	}
-	static, err := fs.Sub(files, "static")
-	if err != nil {
-		return nil, err
 	}
 
 	mux := http.NewServeMux()

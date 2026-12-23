@@ -4,7 +4,7 @@
 
 {{define "content"}}<main>
 <header>
-<img class="art" src="/static/art.svg" alt="" width="390" height="222">
+<img class="art" src="{{asset "art.svg"}}" alt="" width="390" height="222">
 <h1 class="brand"><a href="/">Fashion Agent</a></h1>
 <p class="sub">Concierge de estilo</p>
 <nav aria-label="Seções">{{range .Tabs}}<a href="{{.URL}}"{{if .Current}} aria-current="page"{{end}}>{{.Label}}</a>{{end}}</nav>

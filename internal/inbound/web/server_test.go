@@ -114,3 +114,17 @@ func TestOtherRoutes(t *testing.T) {
 		}
 	}
 }
+
+func TestAssetsHaveVersionedAddresses(t *testing.T) {
+	_, page, _ := get(t, "/")
+	for _, name := range []string{"style.css", "site.js", "art.svg"} {
+		url := regexp.MustCompile(`/static/` + name + `\?v=[0-9a-f]{12}"`).FindString(page)
+		if url == "" || strings.Contains(page, "/static/"+name+`"`) {
+			t.Errorf("%s has no version in its address", name)
+			continue
+		}
+		if code, _, _ := get(t, strings.TrimSuffix(url, `"`)); code != 200 {
+			t.Errorf("%s = %d", url, code)
+		}
+	}
+}

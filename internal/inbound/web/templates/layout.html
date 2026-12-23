@@ -5,10 +5,10 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex">
 <title>{{.Title}} · Fashion Agent</title>
-<link rel="icon" href="/static/art.svg" type="image/svg+xml">
+<link rel="icon" href="{{asset "art.svg"}}" type="image/svg+xml">
 <link rel="preload" href="/static/cardo-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/static/style.css">
-<script src="/static/site.js" defer></script>
+<link rel="stylesheet" href="{{asset "style.css"}}">
+<script src="{{asset "site.js"}}" defer></script>
 </head>
 <body>{{template "content" .}}</body>
 </html>{{end}}
