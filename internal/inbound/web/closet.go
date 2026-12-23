@@ -13,9 +13,9 @@ import (
 )
 
 const (
-	looks    = "Looks"
-	shoesTab = "Calçados"
-	few      = 8
+	looks   = "Looks"
+	clothes = "Roupas"
+	few     = 8
 )
 
 type catalog map[string]domain.Group
@@ -67,7 +67,7 @@ type (
 	card struct {
 		ID          int64
 		Name, Photo string
-		Shoes       bool
+		Whole       bool
 	}
 	section struct {
 		Name, URL string
@@ -221,7 +221,7 @@ func newMenu(all []domain.Summary, current int64) []menuItem {
 func cards(ps []domain.Piece, types catalog) []card {
 	var out []card
 	for _, p := range ps {
-		c := card{ID: p.ID, Name: p.Name, Shoes: types.group(p).Tab == shoesTab}
+		c := card{ID: p.ID, Name: p.Name, Whole: types.group(p).Tab != clothes}
 		if len(p.Photos) > 0 {
 			c.Photo = photoURL(p.Photos[0])
 		}

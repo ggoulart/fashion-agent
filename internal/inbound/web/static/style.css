@@ -43,13 +43,13 @@ legend,.text h2{display:flex;align-items:center;gap:10px;width:100%;margin:22px 
 .btn{width:100%;margin-top:18px;padding:14px;text-align:center;font-size:13px;letter-spacing:3px;text-transform:uppercase}
 .chosen{display:flex;flex-wrap:wrap;gap:4px 16px;margin:8px 0 0}.chosen a{color:var(--hi);padding:6px 0}.clear{margin:4px 0 0;text-align:right;text-decoration:underline}
 
-.title{display:flex;align-items:center;gap:10px;margin:22px var(--gutter) 12px}.title h2{font-size:15px;letter-spacing:4px;text-transform:uppercase}.title i{flex:1;height:1px;background:linear-gradient(90deg,#d49a8877,transparent)}.title a{font-style:italic;font-size:14px;color:var(--mut);white-space:nowrap;padding:8px 0}
+.title{display:flex;align-items:center;gap:10px;margin:22px var(--gutter) 12px}.title h2{font-size:15px;letter-spacing:4px;text-transform:uppercase}.title i{flex:1;height:1px;background:linear-gradient(90deg,#d49a8877,transparent)}.title a{flex:none;font-style:italic;font-size:14px;color:var(--mut);white-space:nowrap;padding:8px 0}
 .rail{display:flex;gap:12px;overflow-x:auto;padding:2px var(--gutter);scroll-padding:0 var(--gutter);scroll-snap-type:x proximity;scrollbar-width:none}
 .rail .card{flex:0 0 140px;scroll-snap-align:start}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:20px 12px;padding:2px var(--gutter)}
 .card{display:block;text-align:center}.card b{display:block;font-weight:400;font-size:14px;line-height:1.25;margin-top:7px}.card small{display:block;font-size:12px;letter-spacing:2px;color:var(--mut);margin-top:3px}
 .frame{display:block;background:linear-gradient(135deg,#b9776a,#fbe0d3,#c4877a);padding:2px;clip-path:var(--cut16)}
-.frame>img,.blank{display:block;width:100%;aspect-ratio:3/4;object-fit:cover;background:#f2f2f2;clip-path:var(--cut15)}.shoes .frame>img{object-fit:contain}
+.frame>img,.blank{display:block;width:100%;aspect-ratio:3/4;object-fit:cover;background:#f2f2f2;clip-path:var(--cut15)}.whole .frame>img{object-fit:contain;background:#fff}
 .blank{display:grid;place-items:center;flex:none;background:#2a1c1c;color:var(--mut);font-style:italic}
 .count,.empty{text-align:center;color:var(--mut);margin:26px var(--gutter) 0}.empty{margin-block:50px;font-style:italic}
 

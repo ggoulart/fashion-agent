@@ -1,4 +1,4 @@
-{{define "card"}}<a class="card{{if .Shoes}} shoes{{end}}" href="pecas/{{.ID}}">
+{{define "card"}}<a class="card{{if .Whole}} whole{{end}}" href="pecas/{{.ID}}">
 <span class="frame">{{if .Photo}}<img src="{{.Photo}}" alt="" loading="lazy">{{else}}<span class="blank">sem foto</span>{{end}}</span>
 <b>{{.Name}}</b><small>Nº {{.ID}}</small></a>{{end}}
 

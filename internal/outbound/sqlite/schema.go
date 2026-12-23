@@ -10,12 +10,10 @@ import (
 //go:embed schema.sql
 var schema string
 
-// Refuses, and changes nothing, if a type has no group in its list.
-//
-//go:embed upgrade_8.sql
-var upgradeTo8 string
+//go:embed upgrade_9.sql
+var upgradeTo9 string
 
-const schemaVersion = 8
+const schemaVersion = 9
 
 func (s *Store) prepareSchema(ctx context.Context) error {
 	return s.tx(ctx, func(tx *sql.Tx) error {
@@ -28,8 +26,8 @@ func (s *Store) prepareSchema(ctx context.Context) error {
 			return nil
 		case 0:
 			return apply(ctx, tx, schema)
-		case 7:
-			return apply(ctx, tx, upgradeTo8)
+		case 8:
+			return apply(ctx, tx, upgradeTo9)
 		}
 		return fmt.Errorf("the database has schema version %d and this program needs %d", version, schemaVersion)
 	})

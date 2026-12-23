@@ -143,6 +143,13 @@ func TestTabsNeedPieces(t *testing.T) {
 	}
 }
 
+func TestOnlyClothesFillTheFrame(t *testing.T) {
+	_, page, _ := get(t, "/")
+	if !strings.Contains(page, `class="card whole" href="pecas/3"`) || !strings.Contains(page, `class="card" href="pecas/2"`) {
+		t.Error("wrong frames")
+	}
+}
+
 func TestLongFiltersFold(t *testing.T) {
 	var ps []domain.Piece
 	for _, brand := range strings.Split("a b c d e f g h i j z z", " ") {

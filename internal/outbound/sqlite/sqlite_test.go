@@ -176,7 +176,7 @@ func TestOnlyUnusedCategoriesAreRemoved(t *testing.T) {
 }
 
 func TestOtherSchemaVersionsAreRefused(t *testing.T) {
-	for _, version := range []int{6, schemaVersion + 1} {
+	for _, version := range []int{schemaVersion - 2, schemaVersion + 1} {
 		path := filepath.Join(t.TempDir(), "closet.db")
 		s := open(t, path)
 		if _, err := s.db.Exec(fmt.Sprintf("PRAGMA user_version = %d", version)); err != nil {
