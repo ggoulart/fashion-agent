@@ -44,7 +44,7 @@ func TestEverythingSurvivesReopening(t *testing.T) {
 	added := create(t, s, domain.Piece{Name: "'); DROP TABLE pieces; --", Type: "t", Colors: []string{"c", "a"}, Weathers: []string{"w"},
 		Occasions: []string{"o", "b"}, Brand: "b", Doubt: "d", Link: "https://loja.example/x", LinkText: "Loja", PriceCents: 3150,
 		Details: map[string]string{"Material": "lã", "Cano": "33"}, Official: true, Photos: []string{"x", "y"}})
-	edited, err := s.Update(t.Context(), added.After.N, func(p domain.Piece) (domain.Change, error) {
+	edited, err := s.Update(t.Context(), added.After.ID, func(p domain.Piece) (domain.Change, error) {
 		if !reflect.DeepEqual(p, added.After) {
 			t.Errorf("current piece = %+v, want %+v", p, added.After)
 		}
@@ -66,9 +66,9 @@ func TestEverythingSurvivesReopening(t *testing.T) {
 		}
 	}
 	for n, want := range map[int64][]domain.Change{
-		0:                 {other, edited, added},
-		added.After.N:     {edited, added},
-		added.After.N + 9: {},
+		0:                  {other, edited, added},
+		added.After.ID:     {edited, added},
+		added.After.ID + 9: {},
 	} {
 		if got, err := s.History(t.Context(), n, 10); err != nil || !reflect.DeepEqual(got, want) {
 			t.Errorf("History(%d) = %+v, %v", n, got, err)
@@ -87,7 +87,7 @@ func TestEverythingSurvivesReopening(t *testing.T) {
 
 func TestRefusedUpdateChangesNothing(t *testing.T) {
 	s := open(t, filepath.Join(t.TempDir(), "closet.db"))
-	n := create(t, s, domain.Piece{Name: "Saia"}).After.N
+	n := create(t, s, domain.Piece{Name: "Saia"}).After.ID
 	no := errors.New("no")
 	refuse := func(p domain.Piece) (domain.Change, error) {
 		p.Name = "X"
@@ -139,16 +139,16 @@ func TestTextColumnsBecomeCategories(t *testing.T) {
 	}
 	raw.Close()
 
-	first := domain.Piece{N: 7, Name: "Saia", Type: "saia", Colors: []string{"Preto"}, Weathers: []string{},
+	first := domain.Piece{ID: 7, Name: "Saia", Type: "saia", Colors: []string{"Preto"}, Weathers: []string{},
 		Occasions: []string{"Dia a dia"}, Brand: "Zara", Details: map[string]string{}, Photos: []string{}}
-	now := domain.Piece{N: 7, Name: "Saia", Type: "saia", Colors: []string{"Preto", "Branco"}, Weathers: []string{"Calor", "Meia estação"},
+	now := domain.Piece{ID: 7, Name: "Saia", Type: "saia", Colors: []string{"Preto", "Branco"}, Weathers: []string{"Calor", "Meia estação"},
 		Occasions: []string{"Fashion", "Dia a dia"}, Brand: "Zara", Doubt: "d", Link: "https://a.example", LinkText: "A", Details: map[string]string{}, Photos: []string{"y", "x"}}
 	for range 2 { // the second time there is nothing left to migrate
 		s := open(t, path)
 		if ps, err := s.List(t.Context(), false); err != nil || !reflect.DeepEqual(ps, []domain.Piece{now}) {
 			t.Fatalf("pieces = %+v, %v", ps, err)
 		}
-		if ps, err := s.List(t.Context(), true); err != nil || len(ps) != 1 || ps[0].N != 9 {
+		if ps, err := s.List(t.Context(), true); err != nil || len(ps) != 1 || ps[0].ID != 9 {
 			t.Fatalf("removed pieces = %+v, %v", ps, err)
 		}
 		// Undo compares the history with the piece, so both must read the same.
@@ -159,7 +159,7 @@ func TestTextColumnsBecomeCategories(t *testing.T) {
 		s.Close()
 	}
 	s := open(t, path)
-	if n := create(t, s, domain.Piece{Name: "Nova"}).After.N; n != 10 {
+	if n := create(t, s, domain.Piece{Name: "Nova"}).After.ID; n != 10 {
 		t.Errorf("next piece is %d, want 10", n)
 	}
 }
@@ -215,13 +215,19 @@ func TestPriceLeavesTheLinkText(t *testing.T) {
 			t.Errorf("%q became %q, %d", p.Name, p.LinkText, p.PriceCents)
 		}
 		// Undo compares the history with the piece, so both must read the same.
-		if h, err := s.History(t.Context(), p.N, 1); err != nil || !reflect.DeepEqual(h[0].After, p) || h[0].Before.PriceCents != 0 {
+		if h, err := s.History(t.Context(), p.ID, 1); err != nil || !reflect.DeepEqual(h[0].After, p) || h[0].Before.PriceCents != 0 {
 			t.Errorf("history of %q = %+v, %v", p.Name, h, err)
 		}
 	}
 	var unknown int
 	if err := s.db.QueryRow("SELECT count(*) FROM pieces WHERE price_cents IS NULL").Scan(&unknown); err != nil || unknown != 3 {
 		t.Errorf("%d pieces without a price, want 3 (%v)", unknown, err)
+	}
+	var old int
+	if err := s.db.QueryRow(`SELECT (SELECT count(*) FROM changes WHERE before ->> 'n' IS NOT NULL OR after ->> 'n' IS NOT NULL)
+		+ (SELECT count(*) FROM pragma_foreign_key_check)
+		+ (SELECT count(*) FROM pragma_table_list t JOIN pragma_table_info(t.name) c WHERE t.schema = 'main' AND c.name = 'n')`).Scan(&old); err != nil || old != 0 {
+		t.Errorf("%d places still use n or point nowhere (%v)", old, err)
 	}
 }
 
@@ -232,7 +238,7 @@ func TestCategoriesKeepOneSpelling(t *testing.T) {
 	if got.Type != "Saia" || got.Brand != "Adidas" || !reflect.DeepEqual(got.Colors, []string{"branco", "Preto"}) {
 		t.Errorf("stored %+v", got)
 	}
-	_, err := s.Update(t.Context(), got.N, func(p domain.Piece) (domain.Change, error) {
+	_, err := s.Update(t.Context(), got.ID, func(p domain.Piece) (domain.Change, error) {
 		after := p
 		after.Brand = "ADIDAS"
 		return domain.Change{Action: domain.Edited, Before: &p, After: after}, nil
@@ -260,7 +266,7 @@ func TestNewerDatabaseIsRefused(t *testing.T) {
 
 func TestConcurrentUpdatesAreNotLost(t *testing.T) {
 	s := open(t, filepath.Join(t.TempDir(), "closet.db"))
-	n := create(t, s, domain.Piece{Name: "Meia"}).After.N
+	n := create(t, s, domain.Piece{Name: "Meia"}).After.ID
 	var wg sync.WaitGroup
 	for _, id := range strings.Split("abcdefghij", "") {
 		wg.Go(func() {

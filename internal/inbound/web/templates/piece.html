@@ -5,7 +5,7 @@
 {{if gt (len .Photos) 1}}<div class="thumbs">{{range .Photos}}<button type="button" class="frame"><img src="{{.}}" alt=""></button>{{end}}</div>{{end}}
 </div>
 <div class="text">
-<h1 class="name">{{.Piece.Name}}</h1><p class="number">Nº {{.Piece.N}}</p>
+<h1 class="name">{{.Piece.Name}}</h1><p class="number">Nº {{.Piece.ID}}</p>
 {{if .Tags}}<h2>Categorias</h2><ul class="chips">{{range .Tags}}<li class="tag">{{.}}</li>{{end}}</ul>{{end}}
 {{with .Piece.Doubt}}<p class="note">A confirmar: {{.}}</p>{{end}}
 {{if or .Shop .Price}}<h2>{{if .Shop}}Na loja{{else}}Preço{{end}}</h2>

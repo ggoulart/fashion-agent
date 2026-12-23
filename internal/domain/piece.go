@@ -39,7 +39,7 @@ var (
 // Piece is one piece of clothing. Type, Brand, Colors, Weathers and Occasions
 // are categories shared between pieces: the store keeps one spelling of each.
 type Piece struct {
-	N          int64
+	ID         int64 // also the number people know it by
 	Name       string
 	Type       string
 	Colors     []string // the main one first

@@ -12,7 +12,7 @@ import (
 
 // memory is a Pieces and Photos that forgets everything at the end.
 type memory struct {
-	pieces  []Piece // piece n is at n-1
+	pieces  []Piece // piece id is at id-1
 	changes []Change
 	photos  map[string][]byte
 }
@@ -33,7 +33,7 @@ func (m *memory) record(c Change) (Change, error) {
 }
 
 func (m *memory) Create(_ context.Context, c Change) (Change, error) {
-	c.After.N = int64(len(m.pieces) + 1)
+	c.After.ID = int64(len(m.pieces) + 1)
 	m.pieces = append(m.pieces, c.After)
 	return m.record(c)
 }
@@ -52,7 +52,7 @@ func (m *memory) Update(_ context.Context, n int64, decide func(Piece) (Change, 
 
 func (m *memory) History(_ context.Context, n int64, limit int) (out []Change, _ error) {
 	for _, c := range slices.Backward(m.changes) {
-		if (n == 0 || c.After.N == n) && len(out) < limit {
+		if (n == 0 || c.After.ID == n) && len(out) < limit {
 			out = append(out, c)
 		}
 	}
@@ -114,7 +114,7 @@ func names(t *testing.T, c *Closet, f Filter) string {
 
 func TestEditChangesOnlyWhatWasGiven(t *testing.T) {
 	c := newCloset(t)
-	n := add(t, c, Piece{Name: "  Calça\n reta ", Colors: []string{"azul"}, Brand: "X", Photos: []string{"a", "a", "b"}}).After.N
+	n := add(t, c, Piece{Name: "  Calça\n reta ", Colors: []string{"azul"}, Brand: "X", Photos: []string{"a", "a", "b"}}).After.ID
 	color, brand := []string{"preto"}, ""
 	ch, err := c.Edit(t.Context(), "ela", n, Edit{Colors: color, Brand: &brand, AddPhotos: []string{"c"}, RemovePhotos: []string{"a"}})
 	if err != nil {
@@ -137,7 +137,7 @@ func TestEditChangesOnlyWhatWasGiven(t *testing.T) {
 
 func TestUndo(t *testing.T) {
 	c, ctx := newCloset(t), t.Context()
-	n := add(t, c, Piece{Name: "Blazer", Colors: []string{"Azul"}}).After.N
+	n := add(t, c, Piece{Name: "Blazer", Colors: []string{"Azul"}}).After.ID
 	edit := func(color string) Change {
 		t.Helper()
 		ch, err := c.Edit(ctx, "ela", n, Edit{Colors: []string{color}})
@@ -254,7 +254,7 @@ func TestCategories(t *testing.T) {
 		t.Errorf("kept reading past the limit: %d names", len(got))
 	}
 	c := newCloset(t)
-	n := add(t, c, Piece{Name: "Saia", Weathers: []string{"Calor", "Frio"}}).After.N
+	n := add(t, c, Piece{Name: "Saia", Weathers: []string{"Calor", "Frio"}}).After.ID
 	if ch, err := c.Edit(t.Context(), "ela", n, Edit{Weathers: []string{}}); err != nil || len(ch.After.Weathers) != 0 {
 		t.Errorf("an empty list should clear the field: %+v, %v", ch.After, err)
 	}
@@ -262,7 +262,7 @@ func TestCategories(t *testing.T) {
 
 func TestDetails(t *testing.T) {
 	c, yes := newCloset(t), true
-	n := add(t, c, Piece{Name: "Bota", Details: map[string]string{" material ": "couro", "Cano": "33 cm", "Vazio": " "}}).After.N
+	n := add(t, c, Piece{Name: "Bota", Details: map[string]string{" material ": "couro", "Cano": "33 cm", "Vazio": " "}}).After.ID
 	ch, err := c.Edit(t.Context(), "ela", n, Edit{Official: &yes, Details: map[string]string{"MATERIAL": "PU", "cano": "", "bico": "redondo"}})
 	if err != nil {
 		t.Fatal(err)
@@ -291,7 +291,7 @@ func TestDetails(t *testing.T) {
 func TestLink(t *testing.T) {
 	c := newCloset(t)
 	good, label, empty := "https://loja.example/saia?cor=preto#p", "Loja · €20", ""
-	n := add(t, c, Piece{Name: "Saia", Link: " " + good + " ", LinkText: label}).After.N
+	n := add(t, c, Piece{Name: "Saia", Link: " " + good + " ", LinkText: label}).After.ID
 	if ps, _ := c.Search(t.Context(), Filter{Text: "loja"}); len(ps) != 1 || ps[0].Link != good || ps[0].LinkText != label {
 		t.Errorf("stored %+v", ps)
 	}
@@ -308,7 +308,7 @@ func TestLink(t *testing.T) {
 
 func TestPrice(t *testing.T) {
 	c, price, none := newCloset(t), int64(4300), int64(0)
-	n := add(t, c, Piece{Name: "Saia", PriceCents: 2299}).After.N
+	n := add(t, c, Piece{Name: "Saia", PriceCents: 2299}).After.ID
 	ch, err := c.Edit(t.Context(), "ela", n, Edit{PriceCents: &price})
 	if err != nil || ch.Before.PriceCents != 2299 || ch.After.PriceCents != 4300 {
 		t.Errorf("edit: %+v, %v", ch, err)

@@ -52,7 +52,7 @@ func NewHandler(closet *domain.Closet, log *slog.Logger) (http.Handler, error) {
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", s.showCloset)
-	mux.HandleFunc("GET /pecas/{n}", s.showPiece)
+	mux.HandleFunc("GET /pecas/{id}", s.showPiece)
 	mux.HandleFunc("GET /fotos/{file}", s.showPhoto)
 	mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServerFS(static)))
 	mux.HandleFunc("GET /", func(w http.ResponseWriter, _ *http.Request) { s.notFound(w) })
@@ -79,7 +79,7 @@ func (s *site) showCloset(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *site) showPiece(w http.ResponseWriter, r *http.Request) {
-	n, err := strconv.ParseInt(r.PathValue("n"), 10, 64)
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil {
 		s.notFound(w)
 		return
@@ -90,7 +90,7 @@ func (s *site) showPiece(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	for _, p := range all {
-		if p.N == n {
+		if p.ID == id {
 			s.render(w, http.StatusOK, "piece", newPiecePage(p))
 			return
 		}

@@ -67,7 +67,7 @@ type (
 		Options    []option
 	}
 	card struct {
-		N           int64
+		ID          int64
 		Name, Photo string
 		Shoes       bool
 	}
@@ -108,8 +108,8 @@ func newClosetPage(all []domain.Piece, q url.Values) closetPage {
 	}
 
 	found := domain.Filter{Text: page.Text}.Apply(base)
-	if n, err := strconv.ParseInt(strings.TrimPrefix(page.Text, "#"), 10, 64); err == nil {
-		found = slices.DeleteFunc(slices.Clone(base), func(p domain.Piece) bool { return p.N != n })
+	if id, err := strconv.ParseInt(strings.TrimPrefix(page.Text, "#"), 10, 64); err == nil {
+		found = slices.DeleteFunc(slices.Clone(base), func(p domain.Piece) bool { return p.ID != id })
 	}
 	for _, d := range dimensions {
 		view := dimension{Key: d.key, Label: d.label}
@@ -140,7 +140,7 @@ func newClosetPage(all []domain.Piece, q url.Values) closetPage {
 
 	// Pieces with the shop's photo come first, as in a shop window.
 	slices.SortStableFunc(found, func(a, b domain.Piece) int {
-		return cmp.Or(btoi(b.Official)-btoi(a.Official), cmp.Compare(a.N, b.N))
+		return cmp.Or(btoi(b.Official)-btoi(a.Official), cmp.Compare(a.ID, b.ID))
 	})
 	page.Shown = len(found)
 
@@ -168,7 +168,7 @@ func newClosetPage(all []domain.Piece, q url.Values) closetPage {
 func cards(ps []domain.Piece) []card {
 	var out []card
 	for _, p := range ps {
-		c := card{N: p.N, Name: p.Name, Shoes: groupOf(p) == shoes}
+		c := card{ID: p.ID, Name: p.Name, Shoes: groupOf(p) == shoes}
 		if len(p.Photos) > 0 {
 			c.Photo = photoURL(p.Photos[0])
 		}

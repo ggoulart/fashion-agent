@@ -23,7 +23,7 @@ var _ domain.Pieces = (*Store)(nil)
 // piece fixes the JSON written to the history, whatever happens to the
 // domain's names. Its fields must match domain.Piece.
 type piece struct {
-	N          int64             `json:"n"`
+	ID         int64             `json:"id"`
 	Name       string            `json:"name"`
 	Type       string            `json:"type"`
 	Colors     []string          `json:"colors"`
@@ -66,26 +66,26 @@ func Open(path string) (*Store, error) {
 func (s *Store) Close() error { return s.db.Close() }
 
 const (
-	selectPieces = `SELECT p.n, p.name,
+	selectPieces = `SELECT p.id, p.name,
 		coalesce((SELECT name FROM types WHERE id = p.type_id), ''),
-		(SELECT json_group_array(c.name ORDER BY l.position) FROM piece_colors l JOIN colors c ON c.id = l.color_id WHERE l.n = p.n),
-		(SELECT json_group_array(c.name ORDER BY l.position) FROM piece_weathers l JOIN weathers c ON c.id = l.weather_id WHERE l.n = p.n),
-		(SELECT json_group_array(c.name ORDER BY l.position) FROM piece_occasions l JOIN occasions c ON c.id = l.occasion_id WHERE l.n = p.n),
+		(SELECT json_group_array(c.name ORDER BY l.position) FROM piece_colors l JOIN colors c ON c.id = l.color_id WHERE l.piece_id = p.id),
+		(SELECT json_group_array(c.name ORDER BY l.position) FROM piece_weathers l JOIN weathers c ON c.id = l.weather_id WHERE l.piece_id = p.id),
+		(SELECT json_group_array(c.name ORDER BY l.position) FROM piece_occasions l JOIN occasions c ON c.id = l.occasion_id WHERE l.piece_id = p.id),
 		coalesce((SELECT name FROM brands WHERE id = p.brand_id), ''),
 		p.doubt, p.link, p.link_text, coalesce(p.price_cents, 0),
-		(SELECT json_group_object(label, value) FROM piece_details WHERE n = p.n), p.official,
-		(SELECT json_group_array(id ORDER BY position) FROM photos WHERE n = p.n),
+		(SELECT json_group_object(label, value) FROM piece_details WHERE piece_id = p.id), p.official,
+		(SELECT json_group_array(id ORDER BY position) FROM photos WHERE piece_id = p.id),
 		p.removed FROM pieces p`
 	selectChanges = "SELECT id, at, who, action, before, after FROM changes"
 )
 
 func (s *Store) List(ctx context.Context, removed bool) ([]domain.Piece, error) {
-	rows, err := s.db.QueryContext(ctx, selectPieces+" WHERE removed = ? ORDER BY n", removed)
+	rows, err := s.db.QueryContext(ctx, selectPieces+" WHERE removed = ? ORDER BY p.id", removed)
 	return collect(rows, err, scanPiece)
 }
 
-func (s *Store) History(ctx context.Context, n int64, limit int) ([]domain.Change, error) {
-	rows, err := s.db.QueryContext(ctx, selectChanges+" WHERE ?1 = 0 OR n = ?1 ORDER BY id DESC LIMIT ?2", n, limit)
+func (s *Store) History(ctx context.Context, id int64, limit int) ([]domain.Change, error) {
+	rows, err := s.db.QueryContext(ctx, selectChanges+" WHERE ?1 = 0 OR piece_id = ?1 ORDER BY id DESC LIMIT ?2", id, limit)
 	return collect(rows, err, scanChange)
 }
 
@@ -110,10 +110,10 @@ func (s *Store) Create(ctx context.Context, c domain.Change) (domain.Change, err
 		if err != nil {
 			return err
 		}
-		if c.After.N, err = res.LastInsertId(); err != nil {
+		if c.After.ID, err = res.LastInsertId(); err != nil {
 			return err
 		}
-		if err := errors.Join(saveLists(ctx, tx, c.After.N, r, p.Photos), saveDetails(ctx, tx, c.After.N, p.Details)); err != nil {
+		if err := errors.Join(saveLists(ctx, tx, "piece_id", c.After.ID, r, p.Photos), saveDetails(ctx, tx, c.After.ID, p.Details)); err != nil {
 			return err
 		}
 		return record(ctx, tx, &c)
@@ -121,9 +121,9 @@ func (s *Store) Create(ctx context.Context, c domain.Change) (domain.Change, err
 	return c, err
 }
 
-func (s *Store) Update(ctx context.Context, n int64, decide func(domain.Piece) (domain.Change, error)) (c domain.Change, err error) {
+func (s *Store) Update(ctx context.Context, id int64, decide func(domain.Piece) (domain.Change, error)) (c domain.Change, err error) {
 	err = s.tx(ctx, func(tx *sql.Tx) error {
-		now, err := scanPiece(tx.QueryRowContext(ctx, selectPieces+" WHERE n = ?", n))
+		now, err := scanPiece(tx.QueryRowContext(ctx, selectPieces+" WHERE p.id = ?", id))
 		if errors.Is(err, sql.ErrNoRows) {
 			return domain.ErrPieceNotFound
 		} else if err != nil {
@@ -141,11 +141,11 @@ func (s *Store) Update(ctx context.Context, n int64, decide func(domain.Piece) (
 		}
 		p := c.After
 		if _, err := tx.ExecContext(ctx, `UPDATE pieces SET name=?, type_id=?, brand_id=?,
-			doubt=?, link=?, link_text=?, price_cents=nullif(?,0), official=?, removed=? WHERE n=?`,
-			p.Name, r.typeID, r.brandID, p.Doubt, p.Link, p.LinkText, p.PriceCents, p.Official, p.Removed, n); err != nil {
+			doubt=?, link=?, link_text=?, price_cents=nullif(?,0), official=?, removed=? WHERE id=?`,
+			p.Name, r.typeID, r.brandID, p.Doubt, p.Link, p.LinkText, p.PriceCents, p.Official, p.Removed, id); err != nil {
 			return err
 		}
-		if err := errors.Join(saveLists(ctx, tx, n, r, p.Photos), saveDetails(ctx, tx, n, p.Details)); err != nil {
+		if err := errors.Join(saveLists(ctx, tx, "piece_id", id, r, p.Photos), saveDetails(ctx, tx, id, p.Details)); err != nil {
 			return err
 		}
 		return record(ctx, tx, &c)
@@ -158,8 +158,8 @@ func record(ctx context.Context, tx *sql.Tx, c *domain.Change) error {
 	if c.Before != nil {
 		before = toJSON(piece(*c.Before))
 	}
-	res, err := tx.ExecContext(ctx, "INSERT INTO changes (n, at, who, action, before, after) VALUES (?,?,?,?,?,?)",
-		c.After.N, c.When.UTC().Format(time.RFC3339), c.Who, string(c.Action), before, toJSON(piece(c.After)))
+	res, err := tx.ExecContext(ctx, "INSERT INTO changes (piece_id, at, who, action, before, after) VALUES (?,?,?,?,?,?)",
+		c.After.ID, c.When.UTC().Format(time.RFC3339), c.Who, string(c.Action), before, toJSON(piece(c.After)))
 	if err != nil {
 		return err
 	}
@@ -199,7 +199,7 @@ func collect[T any](rows *sql.Rows, err error, scan func(scanner) (T, error)) ([
 
 func scanPiece(r scanner) (p domain.Piece, err error) {
 	var colors, weathers, occasions, details, photos string
-	if err = r.Scan(&p.N, &p.Name, &p.Type, &colors, &weathers, &occasions, &p.Brand, &p.Doubt, &p.Link, &p.LinkText, &p.PriceCents, &details, &p.Official, &photos, &p.Removed); err != nil {
+	if err = r.Scan(&p.ID, &p.Name, &p.Type, &colors, &weathers, &occasions, &p.Brand, &p.Doubt, &p.Link, &p.LinkText, &p.PriceCents, &details, &p.Official, &photos, &p.Removed); err != nil {
 		return p, err
 	}
 	return p, errors.Join(

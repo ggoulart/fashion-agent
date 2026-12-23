@@ -55,6 +55,18 @@ CREATE TABLE piece_details (
 ALTER TABLE pieces ADD COLUMN official INTEGER NOT NULL DEFAULT 0; -- the first photo is the shop's`),
 
 	priceOutOfLinkText,
+
+	// The references to pieces(n) follow the new name by themselves.
+	script(`
+ALTER TABLE pieces RENAME COLUMN n TO id;
+ALTER TABLE changes RENAME COLUMN n TO piece_id;
+ALTER TABLE photos RENAME COLUMN n TO piece_id;
+ALTER TABLE piece_details RENAME COLUMN n TO piece_id;
+ALTER TABLE piece_colors RENAME COLUMN n TO piece_id;
+ALTER TABLE piece_weathers RENAME COLUMN n TO piece_id;
+ALTER TABLE piece_occasions RENAME COLUMN n TO piece_id;
+UPDATE changes SET before = json_remove(json_set(before, '$.id', before ->> 'n'), '$.n') WHERE before ->> 'n' IS NOT NULL;
+UPDATE changes SET after = json_remove(json_set(after, '$.id', after ->> 'n'), '$.n') WHERE after ->> 'n' IS NOT NULL;`),
 }
 
 func (s *Store) migrate() error {
@@ -139,10 +151,10 @@ ALTER TABLE pieces ADD COLUMN brand_id INTEGER REFERENCES brands(id);`)(ctx, tx)
 		if err != nil {
 			return err
 		}
-		if _, err := tx.ExecContext(ctx, "UPDATE pieces SET type_id = ?, brand_id = ? WHERE n = ?", r.typeID, r.brandID, p.N); err != nil {
+		if _, err := tx.ExecContext(ctx, "UPDATE pieces SET type_id = ?, brand_id = ? WHERE n = ?", r.typeID, r.brandID, p.ID); err != nil {
 			return err
 		}
-		if err := saveLists(ctx, tx, p.N, r, p.Photos); err != nil {
+		if err := saveLists(ctx, tx, "n", p.ID, r, p.Photos); err != nil {
 			return err
 		}
 	}
@@ -245,7 +257,7 @@ func fromTextPiece(j string) (domain.Piece, error) {
 		old.Photos = []string{}
 	}
 	return domain.Piece{
-		N: old.N, Name: old.Name, Type: old.Type, Brand: old.Brand, Doubt: old.Doubt, Link: old.Link, LinkText: old.LinkText,
+		ID: old.N, Name: old.Name, Type: old.Type, Brand: old.Brand, Doubt: old.Doubt, Link: old.Link, LinkText: old.LinkText,
 		Colors:    domain.Categories(strings.ReplaceAll(old.Color, " e ", ",")),
 		Weathers:  domain.Categories(old.Weather),
 		Occasions: domain.Categories(old.Occasion),

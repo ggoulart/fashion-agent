@@ -1,6 +1,6 @@
-{{define "card"}}<a class="card{{if .Shoes}} shoes{{end}}" href="/pecas/{{.N}}">
+{{define "card"}}<a class="card{{if .Shoes}} shoes{{end}}" href="/pecas/{{.ID}}">
 <span class="frame">{{if .Photo}}<img src="{{.Photo}}" alt="" loading="lazy">{{else}}<span class="blank">sem foto</span>{{end}}</span>
-<b>{{.Name}}</b><small>Nº {{.N}}</small></a>{{end}}
+<b>{{.Name}}</b><small>Nº {{.ID}}</small></a>{{end}}
 
 {{define "content"}}<main>
 <header>

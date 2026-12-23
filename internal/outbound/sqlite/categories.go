@@ -69,8 +69,9 @@ func category(ctx context.Context, tx *sql.Tx, table, name string) (int64, strin
 	return id, name, err
 }
 
-// saveLists replaces everything piece n has several of.
-func saveLists(ctx context.Context, tx *sql.Tx, n int64, r refs, photos []string) error {
+// saveLists replaces everything a piece has several of. owner is the column
+// that points to the piece: a migration still uses its old name.
+func saveLists(ctx context.Context, tx *sql.Tx, owner string, pieceID int64, r refs, photos []string) error {
 	for _, l := range []struct {
 		table, column string
 		ids           []any
@@ -80,11 +81,11 @@ func saveLists(ctx context.Context, tx *sql.Tx, n int64, r refs, photos []string
 		{"piece_occasions", "occasion_id", anys(r.occasions)},
 		{"photos", "id", anys(photos)},
 	} {
-		if _, err := tx.ExecContext(ctx, "DELETE FROM "+l.table+" WHERE n = ?", n); err != nil {
+		if _, err := tx.ExecContext(ctx, "DELETE FROM "+l.table+" WHERE "+owner+" = ?", pieceID); err != nil {
 			return err
 		}
 		for i, id := range l.ids {
-			if _, err := tx.ExecContext(ctx, "INSERT INTO "+l.table+" (n, "+l.column+", position) VALUES (?,?,?)", n, id, i); err != nil {
+			if _, err := tx.ExecContext(ctx, "INSERT INTO "+l.table+" ("+owner+", "+l.column+", position) VALUES (?,?,?)", pieceID, id, i); err != nil {
 				return err
 			}
 		}
@@ -92,12 +93,12 @@ func saveLists(ctx context.Context, tx *sql.Tx, n int64, r refs, photos []string
 	return nil
 }
 
-func saveDetails(ctx context.Context, tx *sql.Tx, n int64, details map[string]string) error {
-	if _, err := tx.ExecContext(ctx, "DELETE FROM piece_details WHERE n = ?", n); err != nil {
+func saveDetails(ctx context.Context, tx *sql.Tx, pieceID int64, details map[string]string) error {
+	if _, err := tx.ExecContext(ctx, "DELETE FROM piece_details WHERE piece_id = ?", pieceID); err != nil {
 		return err
 	}
 	for label, value := range details {
-		if _, err := tx.ExecContext(ctx, "INSERT INTO piece_details (n, label, value) VALUES (?,?,?)", n, label, value); err != nil {
+		if _, err := tx.ExecContext(ctx, "INSERT INTO piece_details (piece_id, label, value) VALUES (?,?,?)", pieceID, label, value); err != nil {
 			return err
 		}
 	}

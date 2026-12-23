@@ -12,7 +12,7 @@ import (
 // type must keep its fields, in the same order.
 type (
 	piece struct {
-		N          int64             `json:"n"`
+		ID         int64             `json:"id" jsonschema:"o número da peça, que a pessoa vê no site"`
 		Name       string            `json:"peca"`
 		Type       string            `json:"tipo"`
 		Colors     []string          `json:"cores"`
@@ -64,7 +64,7 @@ type (
 		Photos     []string          `json:"fotos,omitempty" jsonschema:"foto_id das fotos já enviadas"`
 	}
 	editInput struct {
-		N            int64             `json:"n" jsonschema:"número da peça"`
+		ID           int64             `json:"id" jsonschema:"número da peça"`
 		Name         *string           `json:"peca,omitempty"`
 		Type         *string           `json:"tipo,omitempty"`
 		Colors       []string          `json:"cores,omitempty" jsonschema:"a lista completa, que substitui a atual; uma cor por item, a principal primeiro"`
@@ -81,10 +81,10 @@ type (
 		RemovePhotos []string          `json:"retirar_fotos,omitempty" jsonschema:"foto_id a retirar da peça"`
 	}
 	pieceRef struct {
-		N int64 `json:"n" jsonschema:"número da peça"`
+		ID int64 `json:"id" jsonschema:"número da peça"`
 	}
 	historyInput struct {
-		N     int64 `json:"n,omitempty" jsonschema:"número da peça; sem ele, mostra todas"`
+		ID    int64 `json:"id,omitempty" jsonschema:"número da peça; sem ele, mostra todas"`
 		Limit int   `json:"limite,omitempty" jsonschema:"quantas mudanças mostrar, até 100; o padrão é 20"`
 	}
 	history struct {
@@ -146,7 +146,7 @@ func addPieceTools(s *sdk.Server, cfg Config) {
 		Name: "editar_peca", Title: "Editar peça", Annotations: writes,
 		Description: "Altera uma peça. Envie só os campos que mudam; texto ou lista vazia apaga o campo. Prefira os tipos, cores e marcas que já existem.",
 	}, func(ctx context.Context, req *sdk.CallToolRequest, in editInput) (*sdk.CallToolResult, change, error) {
-		return done(cfg.Closet.Edit(ctx, account(req), in.N, domain.Edit{
+		return done(cfg.Closet.Edit(ctx, account(req), in.ID, domain.Edit{
 			Name: in.Name, Type: in.Type, Colors: in.Colors, Weathers: in.Weathers, Occasions: in.Occasions,
 			Brand: in.Brand, Doubt: in.Doubt, Link: in.Link, LinkText: in.LinkText, PriceCents: in.PriceCents, Details: in.Details, Official: in.Official, AddPhotos: in.AddPhotos, RemovePhotos: in.RemovePhotos,
 		}))
@@ -156,14 +156,14 @@ func addPieceTools(s *sdk.Server, cfg Config) {
 		Name: "remover_peca", Title: "Remover peça", Annotations: removes,
 		Description: "Tira uma peça do closet. Dá para trazer de volta com desfazer.",
 	}, func(ctx context.Context, req *sdk.CallToolRequest, in pieceRef) (*sdk.CallToolResult, change, error) {
-		return done(cfg.Closet.Remove(ctx, account(req), in.N))
+		return done(cfg.Closet.Remove(ctx, account(req), in.ID))
 	})
 
 	sdk.AddTool(s, &sdk.Tool{
 		Name: "historico", Title: "Ver histórico", Annotations: readOnly,
 		Description: "Mostra as últimas mudanças, da mais nova para a mais antiga, com o mudanca_id usado em desfazer.",
 	}, func(ctx context.Context, _ *sdk.CallToolRequest, in historyInput) (*sdk.CallToolResult, history, error) {
-		changes, err := cfg.Closet.History(ctx, in.N, in.Limit)
+		changes, err := cfg.Closet.History(ctx, in.ID, in.Limit)
 		if err != nil {
 			return nil, history{}, publicError(cfg.Logger, err)
 		}

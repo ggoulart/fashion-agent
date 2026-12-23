@@ -255,20 +255,20 @@ func TestPieceTools(t *testing.T) {
 	id := field(t, call(t, s, "salvar_foto", map[string]any{"imagem_base64": base64.StdEncoding.EncodeToString(photo(t))}), "foto_id")
 	added := ok("adicionar_peca", map[string]any{"peca": "Tricô", "tipo": "Blusa", "cores": []string{"azul", "Branco"}, "marca": "Zara", "fotos": []string{id},
 		"link": "https://loja.example/x", "link_texto": "Loja", "preco_centavos": 2299, "detalhes": map[string]any{"Material": "lã"}, "foto_oficial": true})
-	n := added["depois"].(map[string]any)["n"]
+	n := added["depois"].(map[string]any)["id"]
 	if added["quem"] != "ela@example.com" {
 		t.Errorf("author = %v", added["quem"])
 	}
-	edited := ok("editar_peca", map[string]any{"n": n, "cores": []string{"verde"}, "marca": "Hering", "link_texto": "Saia Loja", "preco_centavos": 4300})
+	edited := ok("editar_peca", map[string]any{"id": n, "cores": []string{"verde"}, "marca": "Hering", "link_texto": "Saia Loja", "preco_centavos": 4300})
 	if p := edited["depois"].(map[string]any); fmt.Sprint(p["cores"]) != "[Verde]" || p["marca"] != "Hering" || fmt.Sprint(p["detalhes"], p["foto_oficial"]) != "map[Material:lã] true" || p["tipo"] != "Blusa" || len(p["fotos"].([]any)) != 1 ||
 		p["link"] != "https://loja.example/x" || p["link_texto"] != "Saia Loja" || fmt.Sprint(p["preco_centavos"]) != "4300" {
 		t.Errorf("after edit: %v", p)
 	}
-	if p := ok("editar_peca", map[string]any{"n": n, "cores": []string{}})["depois"].(map[string]any); fmt.Sprint(p["cores"]) != "[]" {
+	if p := ok("editar_peca", map[string]any{"id": n, "cores": []string{}})["depois"].(map[string]any); fmt.Sprint(p["cores"]) != "[]" {
 		t.Errorf("colors not cleared: %v", p)
 	}
-	ok("editar_peca", map[string]any{"n": n, "cores": []string{"Verde"}})
-	removed := ok("remover_peca", map[string]any{"n": n})
+	ok("editar_peca", map[string]any{"id": n, "cores": []string{"Verde"}})
+	removed := ok("remover_peca", map[string]any{"id": n})
 	if total(nil) != "0" || total(map[string]any{"removidas": true}) != "1" {
 		t.Error("removed piece still listed")
 	}
@@ -276,14 +276,14 @@ func TestPieceTools(t *testing.T) {
 	if total(map[string]any{"busca": "trico verde"}) != "1" {
 		t.Error("piece did not come back")
 	}
-	if h := ok("historico", map[string]any{"n": n})["mudancas"].([]any); len(h) != 6 {
+	if h := ok("historico", map[string]any{"id": n})["mudancas"].([]any); len(h) != 6 {
 		t.Errorf("history has %d entries", len(h))
 	}
 
 	for name, args := range map[string]map[string]any{
 		"adicionar_peca": {"peca": "X", "tipo": "Blusa", "fotos": []string{domain.NewPhotoID()}},
-		"editar_peca":    {"n": 999, "cores": []string{"x"}},
-		"remover_peca":   {"n": 999},
+		"editar_peca":    {"id": 999, "cores": []string{"x"}},
+		"remover_peca":   {"id": 999},
 		"desfazer":       {"mudanca_id": removed["mudanca_id"]},
 	} {
 		r := call(t, s, name, args)
