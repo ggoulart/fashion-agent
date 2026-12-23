@@ -46,13 +46,7 @@ func (c *Closet) Search(ctx context.Context, f Filter) ([]Piece, error) {
 	if err != nil {
 		return nil, err
 	}
-	found := []Piece{}
-	for _, p := range all {
-		if f.match(p) {
-			found = append(found, p)
-		}
-	}
-	return found, nil
+	return f.Apply(all), nil
 }
 
 // Add creates a piece. The number is assigned here, never by the caller.

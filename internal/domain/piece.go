@@ -3,6 +3,7 @@
 package domain
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"maps"
@@ -204,6 +205,18 @@ type Filter struct {
 	Removed                        bool // only removed pieces instead of only current ones
 }
 
+// Apply returns the pieces that match, in the same order. It leaves Removed to
+// whoever read the pieces.
+func (f Filter) Apply(pieces []Piece) []Piece {
+	found := []Piece{}
+	for _, p := range pieces {
+		if f.match(p) {
+			found = append(found, p)
+		}
+	}
+	return found
+}
+
 func (f Filter) match(p Piece) bool {
 	colors, weathers, occasions := strings.Join(p.Colors, ", "), strings.Join(p.Weathers, ", "), strings.Join(p.Occasions, ", ")
 	all := fold(strings.Join([]string{p.Name, p.Type, colors, weathers, occasions, p.Brand, p.Doubt, p.LinkText}, " "))
@@ -221,6 +234,9 @@ func (f Filter) match(p Piece) bool {
 
 var unaccent = strings.NewReplacer("á", "a", "à", "a", "â", "a", "ã", "a", "é", "e", "ê", "e", "í", "i",
 	"ó", "o", "ô", "o", "õ", "o", "ú", "u", "ü", "u", "ç", "c", "-", " ")
+
+// CompareNames orders names the way a person expects: "Básico" before "Bota".
+func CompareNames(a, b string) int { return cmp.Or(cmp.Compare(fold(a), fold(b)), cmp.Compare(a, b)) }
 
 // fold makes "Meia-estação" and "meia estacao" equal.
 func fold(s string) string {

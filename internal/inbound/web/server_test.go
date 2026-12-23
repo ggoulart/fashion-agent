@@ -1,0 +1,116 @@
+package web
+
+import (
+	"context"
+	"log/slog"
+	"net/http/httptest"
+	"regexp"
+	"strings"
+	"testing"
+
+	"github.com/ggoulart/fashion-agent/internal/domain"
+)
+
+type fakePieces struct {
+	domain.Pieces
+	all []domain.Piece
+}
+
+func (f fakePieces) List(context.Context, bool) ([]domain.Piece, error) { return f.all, nil }
+
+type fakePhotos struct{ domain.Photos }
+
+func (fakePhotos) Load(id string) ([]byte, error) {
+	if id != photoID {
+		return nil, domain.ErrPhotoNotFound
+	}
+	return []byte("jpeg"), nil
+}
+
+const photoID = "0123456789abcdef0123456789abcdef"
+
+// get returns the status and the page for a small closet.
+func get(t *testing.T, url string) (int, string, *httptest.ResponseRecorder) {
+	t.Helper()
+	h, err := NewHandler(domain.NewCloset(fakePieces{all: []domain.Piece{
+		{N: 1, Name: "Regata", Type: "Blusa", Colors: []string{"Preto"}, Weathers: []string{"Calor"}, Brand: "Adidas"},
+		{N: 2, Name: "Blusa de lã", Type: "Tricô", Colors: []string{"Preto", "Branco"}, Weathers: []string{"Frio"}, Official: true,
+			Photos: []string{photoID, photoID}, Link: "https://www.loja.example/x?a=1&b=2", LinkText: "Loja · €31,50 (preço cheio €42)",
+			Details: map[string]string{"Decote": "V", "Ajuste": "Slim", "Material": "lã"}},
+		{N: 3, Name: `<script>alert(1)</script>`, Type: "Bota", Colors: []string{"Cinza"}, Weathers: []string{"Frio"}},
+		{N: 14, Name: "Capa", Type: "Capa"},
+	}}, fakePhotos{}), slog.New(slog.DiscardHandler))
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, httptest.NewRequest("GET", url, nil))
+	return w.Code, w.Body.String(), w
+}
+
+var cardLink = regexp.MustCompile(`href="/pecas/(\d+)"`)
+
+func TestClosetFilters(t *testing.T) {
+	for url, want := range map[string]string{
+		"/":                                 "2 1 3 14", // official photos first, unknown types last
+		"/?aba=roupas":                      "2 1 14",
+		"/?aba=calcados":                    "3",
+		"/?aba=looks":                       "",
+		"/?grupo=Blusas":                    "2 1",
+		"/?grupo=Blusas&temp=Frio":          "2",
+		"/?cor=Branco&cor=Cinza":            "2 3",
+		"/?cor=Preto&temp=Calor":            "1",
+		"/?cor=Preto&temp=Calor&marca=Nike": "1", // unknown values are ignored
+		"/?marca=Sem+marca":                 "2 3 14",
+		"/?busca=la":                        "2",
+		"/?busca=%231":                      "1", // a number finds only that piece
+		"/?busca=nada":                      "",
+	} {
+		code, body, _ := get(t, url)
+		var got []string
+		for _, m := range cardLink.FindAllStringSubmatch(body, -1) {
+			got = append(got, m[1])
+		}
+		if code != 200 || strings.Join(got, " ") != want {
+			t.Errorf("%s = %d %v, want %s", url, code, got, want)
+		}
+	}
+	if _, body, _ := get(t, "/?cor=Preto&temp=Calor"); !strings.Contains(body, `href="/?temp=Calor" aria-label="Tirar o filtro Preto"`) {
+		t.Error("no link to drop one filter")
+	}
+}
+
+func TestPiecePage(t *testing.T) {
+	_, body, _ := get(t, "/pecas/2")
+	for _, want := range []string{"<b>€31,50</b>", "<span>loja.example</span>", `href="https://www.loja.example/x?a=1&amp;b=2"`, "/fotos/" + photoID + ".jpg"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("page has no %s", want)
+		}
+	}
+	if m, a, d := strings.Index(body, "<dt>Material"), strings.Index(body, "<dt>Ajuste"), strings.Index(body, "<dt>Decote"); m < 0 || m > a || a > d {
+		t.Errorf("details out of order: %d %d %d", m, a, d)
+	}
+	if _, body, _ := get(t, "/pecas/3"); strings.Contains(body, "<script>alert") {
+		t.Error("piece name was not escaped")
+	}
+}
+
+func TestOtherRoutes(t *testing.T) {
+	for url, want := range map[string]int{
+		"/fotos/" + photoID + ".jpg":                 200,
+		"/fotos/" + strings.Repeat("0", 32) + ".jpg": 404,
+		"/fotos/..%2f..%2fcloset.db":                 404,
+		"/static/style.css":                          200,
+		"/pecas/99":                                  404,
+		"/pecas/x":                                   404,
+		"/outra":                                     404,
+	} {
+		code, _, w := get(t, url)
+		if code != want {
+			t.Errorf("%s = %d, want %d", url, code, want)
+		}
+		if w.Header().Get("Content-Security-Policy") == "" {
+			t.Errorf("%s has no CSP", url)
+		}
+	}
+}

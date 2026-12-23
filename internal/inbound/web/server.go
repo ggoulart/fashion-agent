@@ -1,0 +1,136 @@
+// Package web is the closet's site: read-only pages rendered here, for the home
+// network. Changes are made through the agent.
+package web
+
+import (
+	"bytes"
+	"embed"
+	"errors"
+	"html/template"
+	"io/fs"
+	"log/slog"
+	"net/http"
+	"regexp"
+	"strconv"
+
+	"github.com/ggoulart/fashion-agent/internal/domain"
+)
+
+//go:embed static templates
+var files embed.FS
+
+type site struct {
+	closet *domain.Closet
+	log    *slog.Logger
+	pages  map[string]*template.Template
+}
+
+// NewHandler serves the whole site. It has no login: whoever reaches it can
+// see every piece.
+func NewHandler(closet *domain.Closet, log *slog.Logger) (http.Handler, error) {
+	s := &site{closet: closet, log: log, pages: map[string]*template.Template{}}
+	for _, page := range []string{"closet", "piece", "error"} {
+		t, err := template.ParseFS(files, "templates/layout.html", "templates/"+page+".html")
+		if err != nil {
+			return nil, err
+		}
+		s.pages[page] = t
+	}
+	static, err := fs.Sub(files, "static")
+	if err != nil {
+		return nil, err
+	}
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /{$}", s.showCloset)
+	mux.HandleFunc("GET /pecas/{n}", s.showPiece)
+	mux.HandleFunc("GET /fotos/{file}", s.showPhoto)
+	mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServerFS(static)))
+	mux.HandleFunc("GET /", func(w http.ResponseWriter, _ *http.Request) { s.notFound(w) })
+	return secure(mux), nil
+}
+
+func secure(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := w.Header()
+		h.Set("Content-Security-Policy", "default-src 'none'; img-src 'self'; style-src 'self'; font-src 'self'; script-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("Referrer-Policy", "same-origin")
+		next.ServeHTTP(w, r)
+	})
+}
+
+func (s *site) showCloset(w http.ResponseWriter, r *http.Request) {
+	all, err := s.closet.Search(r.Context(), domain.Filter{})
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	s.render(w, http.StatusOK, "closet", newClosetPage(all, r.URL.Query()))
+}
+
+func (s *site) showPiece(w http.ResponseWriter, r *http.Request) {
+	n, err := strconv.ParseInt(r.PathValue("n"), 10, 64)
+	if err != nil {
+		s.notFound(w)
+		return
+	}
+	all, err := s.closet.Search(r.Context(), domain.Filter{})
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	for _, p := range all {
+		if p.N == n {
+			s.render(w, http.StatusOK, "piece", newPiecePage(p))
+			return
+		}
+	}
+	s.notFound(w)
+}
+
+var photoFile = regexp.MustCompile(`^([0-9a-f]{32})\.jpg$`)
+
+func (s *site) showPhoto(w http.ResponseWriter, r *http.Request) {
+	m := photoFile.FindStringSubmatch(r.PathValue("file"))
+	if m == nil {
+		s.notFound(w)
+		return
+	}
+	b, err := s.closet.Photo(m[1])
+	if errors.Is(err, domain.ErrPhotoNotFound) {
+		s.notFound(w)
+		return
+	} else if err != nil {
+		s.fail(w, err)
+		return
+	}
+	w.Header().Set("Content-Type", "image/jpeg")
+	// A photo never changes: another picture gets another ID.
+	w.Header().Set("Cache-Control", "private, max-age=31536000, immutable")
+	w.Write(b)
+}
+
+type errorPage struct{ Title, Message string }
+
+func (s *site) notFound(w http.ResponseWriter) {
+	s.render(w, http.StatusNotFound, "error", errorPage{"Não encontrada", "Essa página ou peça não existe, ou foi removida."})
+}
+
+func (s *site) fail(w http.ResponseWriter, err error) {
+	s.log.Error("site", "err", err)
+	s.render(w, http.StatusInternalServerError, "error", errorPage{"Erro", "Não foi possível abrir o closet agora. Tente de novo."})
+}
+
+func (s *site) render(w http.ResponseWriter, status int, page string, data any) {
+	var b bytes.Buffer // so that a failure halfway doesn't send half a page
+	if err := s.pages[page].ExecuteTemplate(&b, "layout", data); err != nil {
+		s.log.Error("render", "page", page, "err", err)
+		http.Error(w, "erro ao montar a página", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-cache")
+	w.WriteHeader(status)
+	w.Write(b.Bytes())
+}

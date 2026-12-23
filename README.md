@@ -1,14 +1,15 @@
 # fashion-agent
 
 O closet: um guarda-roupa digital com site interno e um agente no app do Claude.
-Por enquanto existem o **servidor MCP** e o banco de dados; o site vem depois.
+O site só mostra as peças; as mudanças são feitas pelo agente.
 
 ## Rodar no Mac
 
     CLOSET_INSECURE_NO_AUTH=1 go run ./cmd/closet
     go test -race ./...
 
-O endpoint fica em `http://127.0.0.1:8081/mcp`. Sem login, só aceita endereço local.
+O site fica em `http://127.0.0.1:8080` e o endpoint do agente em `http://127.0.0.1:8081/mcp`.
+Sem login, o agente só aceita endereço local.
 
 ## Organização
 
@@ -19,6 +20,7 @@ Arquitetura hexagonal: `inbound` e `outbound` dependem de `domain`, nunca o cont
 | `cmd/closet` | lê a configuração e liga as partes |
 | `internal/domain` | peças, regras, busca, histórico e as interfaces que o domínio usa |
 | `internal/inbound/mcp` | ações do agente, login e caixa de foto |
+| `internal/inbound/web` | site: rotas, páginas (`templates`) e CSS, fonte e JS (`static`) |
 | `internal/outbound/sqlite` | banco de dados |
 | `internal/outbound/photos` | arquivos de foto |
 
@@ -29,6 +31,7 @@ Arquitetura hexagonal: `inbound` e `outbound` dependem de `domain`, nunca o cont
 | `CLOSET_ACCESS_TEAM_DOMAIN` | – | `https://<equipe>.cloudflareaccess.com` |
 | `CLOSET_ACCESS_AUD` | – | AUD da aplicação no Cloudflare Access |
 | `CLOSET_MCP_ADDR` | `127.0.0.1:8081` (`:8081` no Docker) | endereço do MCP |
+| `CLOSET_SITE_ADDR` | `127.0.0.1:8080` | endereço do site; **não tem login**, então só na rede de casa |
 | `CLOSET_DATA_DIR` | `data` (`/data` no Docker) | onde ficam o banco e as fotos |
 | `CLOSET_UPLOAD_LINKS` | desligado | `1` ativa links de upload de uso único |
 | `CLOSET_PUBLIC_URL` | `http://127.0.0.1:8081` | base dos links de upload |

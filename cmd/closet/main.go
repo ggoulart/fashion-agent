@@ -1,4 +1,5 @@
-// Command closet serves the closet's MCP endpoint.
+// Command closet serves the closet's site and its MCP endpoint, each on its
+// own address: only the second one may be reached from outside the home.
 package main
 
 import (
@@ -16,12 +17,14 @@ import (
 
 	"github.com/ggoulart/fashion-agent/internal/domain"
 	"github.com/ggoulart/fashion-agent/internal/inbound/mcp"
+	"github.com/ggoulart/fashion-agent/internal/inbound/web"
 	"github.com/ggoulart/fashion-agent/internal/outbound/photos"
 	"github.com/ggoulart/fashion-agent/internal/outbound/sqlite"
 )
 
 type config struct {
 	addr       string
+	siteAddr   string
 	dataDir    string
 	teamDomain string
 	aud        string
@@ -39,12 +42,16 @@ func loadConfig(get func(string) string) (config, error) {
 	}
 	c := config{
 		addr:       or("CLOSET_MCP_ADDR", "127.0.0.1:8081"),
+		siteAddr:   or("CLOSET_SITE_ADDR", "127.0.0.1:8080"),
 		dataDir:    or("CLOSET_DATA_DIR", "data"),
 		teamDomain: get("CLOSET_ACCESS_TEAM_DOMAIN"),
 		aud:        get("CLOSET_ACCESS_AUD"),
 		publicURL:  or("CLOSET_PUBLIC_URL", "http://127.0.0.1:8081"),
 		uploads:    get("CLOSET_UPLOAD_LINKS") == "1",
 		noAuth:     get("CLOSET_INSECURE_NO_AUTH") == "1",
+	}
+	if c.addr == c.siteAddr {
+		return c, errors.New("CLOSET_SITE_ADDR and CLOSET_MCP_ADDR must be different: the site has no login")
 	}
 	if c.noAuth {
 		host, _, err := net.SplitHostPort(c.addr)
@@ -90,27 +97,50 @@ func run(log *slog.Logger) error {
 	}
 	defer pieces.Close()
 
-	h, err := newMux(ctx, cfg, domain.NewCloset(pieces, pictures), log)
+	closet := domain.NewCloset(pieces, pictures)
+	h, err := newMux(ctx, cfg, closet, log)
 	if err != nil {
 		return err
 	}
+	site, err := web.NewHandler(closet, log)
+	if err != nil {
+		return err
+	}
+	log.Info("listening", "site", cfg.siteAddr, "mcp", cfg.addr, "auth", !cfg.noAuth, "upload_links", cfg.uploads)
+
+	// If one server stops, so does the other.
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	errs := make(chan error, 2)
+	for addr, h := range map[string]http.Handler{cfg.addr: h, cfg.siteAddr: site} {
+		go func() {
+			defer cancel()
+			errs <- serve(ctx, addr, h)
+		}()
+	}
+	return errors.Join(<-errs, <-errs)
+}
+
+func serve(ctx context.Context, addr string, h http.Handler) error {
 	srv := &http.Server{
-		Addr:              cfg.addr,
+		Addr:              addr,
 		Handler:           h,
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       2 * time.Minute,
 		IdleTimeout:       2 * time.Minute,
 	}
+	stopped := make(chan struct{})
 	go func() {
+		defer close(stopped)
 		<-ctx.Done()
 		c, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 		srv.Shutdown(c)
 	}()
-	log.Info("listening", "addr", cfg.addr, "auth", !cfg.noAuth, "upload_links", cfg.uploads)
 	if err := srv.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}
+	<-stopped // the requests under way still use the database
 	return nil
 }
 
