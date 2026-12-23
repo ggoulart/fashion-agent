@@ -12,8 +12,11 @@ import (
 	"net/http"
 	"os"
 	"regexp"
+	"slices"
 	"strconv"
+	"strings"
 	"sync"
+	"time"
 
 	"github.com/ggoulart/fashion-agent/internal/domain"
 	"github.com/ggoulart/fashion-agent/internal/usecase"
@@ -112,6 +115,29 @@ func (s album) Check(id string) error {
 		return domain.ErrPhotoNotFound
 	}
 	return err
+}
+
+func (s album) OldestFirst() ([]string, error) {
+	files, err := fs.ReadDir(s.root.FS(), s.dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return []string{}, nil
+	} else if err != nil {
+		return nil, err
+	}
+	saved, ids := map[string]time.Time{}, []string{}
+	for _, f := range files {
+		id, isPhoto := strings.CutSuffix(f.Name(), ".jpg")
+		if !isPhoto || !validID.MatchString(id) {
+			continue
+		}
+		info, err := f.Info()
+		if err != nil {
+			return nil, err
+		}
+		saved[id], ids = info.ModTime(), append(ids, id)
+	}
+	slices.SortStableFunc(ids, func(a, b string) int { return saved[a].Compare(saved[b]) })
+	return ids, nil
 }
 
 func normalize(raw []byte) ([]byte, error) {

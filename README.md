@@ -60,7 +60,8 @@ No servidor: `docker compose exec closet /closet list`. Pode rodar com o site no
 - Peças: `listar_pecas`, `adicionar_peca`, `editar_peca`, `remover_peca`
 - Categorias: `listar_categorias`, `criar_categoria`, `remover_categoria` (só se nenhuma peça usar)
 - Histórico: `historico`, `desfazer`
-- Fotos: `adicionar_foto` (abre a caixa de foto), `salvar_foto` (só a caixa usa), `ver_foto`
+- Fotos: `adicionar_foto` (abre a caixa, até 30 fotos por vez), `salvar_foto` (só a caixa usa),
+  `ver_foto`, `fotos_pendentes` (enviadas e nunca usadas em uma peça)
   e, se ativado, `criar_link_upload`
 - `ping`
 

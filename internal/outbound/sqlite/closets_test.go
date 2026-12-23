@@ -54,6 +54,16 @@ func TestClosetsDontMix(t *testing.T) {
 	if all, err := one.Closets(t.Context()); err != nil || len(all) != 2 || all[0].Pieces != 1 || all[1].Pieces != 1 {
 		t.Errorf("closets = %+v, %v", all, err)
 	}
+	if _, err := two.Update(t.Context(), 1, func(p domain.Piece) (domain.Change, error) {
+		after := p
+		after.Photos = []string{"c"}
+		return domain.Change{Who: "ele", Action: domain.Edited, Before: &p, After: after}, nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if used, err := two.Changes(two.id).PhotosEverUsed(t.Context()); err != nil || !reflect.DeepEqual(used, []string{"b", "c"}) {
+		t.Errorf("photos ever used = %v, %v", used, err)
+	}
 	if ps, _ := one.List(t.Context(), false); ps[0].Name != "Saia" {
 		t.Errorf("the other closet's piece changed: %+v", ps[0])
 	}

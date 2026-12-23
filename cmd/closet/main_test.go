@@ -331,7 +331,17 @@ func TestEachUserOnlyReachesTheirCloset(t *testing.T) {
 	if got := post(t, field(t, link, "url"), photo(t)); got != 201 {
 		t.Fatalf("upload: %d", got)
 	}
+	if got := result(hers, "fotos_pendentes", nil); fmt.Sprint(got["total"]) != "2" {
+		t.Errorf("before adding the piece, pending = %v", got)
+	}
 	saia := result(hers, "adicionar_peca", map[string]any{"peca": "Saia", "tipo": "Saia", "fotos": []string{photoID, field(t, link, "foto_id")}})
+	hisPhoto := field(t, call(t, his, "salvar_foto", pic), "foto_id")
+	if got := result(hers, "fotos_pendentes", nil); fmt.Sprint(got["total"]) != "0" {
+		t.Errorf("her pending photos = %v", got)
+	}
+	if got := result(his, "fotos_pendentes", nil); fmt.Sprint(got["foto_ids"]) != "["+hisPhoto+"]" {
+		t.Errorf("his pending photos = %v", got)
+	}
 	second := result(hers, "adicionar_peca", map[string]any{"peca": "Bota", "tipo": "Bota"})
 	if r := call(t, his, "adicionar_peca", map[string]any{"peca": "Terno", "tipo": "Terno"}); !r.IsError || !strings.Contains(r.Content[0].(*sdk.TextContent).Text, "Blusa, Bota, Saia") {
 		t.Errorf("unknown type: %+v", r)
@@ -379,7 +389,7 @@ func TestEachUserOnlyReachesTheirCloset(t *testing.T) {
 	}
 
 	for name, args := range map[string]map[string]any{
-		"ping": nil, "listar_categorias": nil, "criar_categoria": {"categoria": "cor", "nome": "Roxo"}, "remover_categoria": {"categoria": "cor", "nome": "Verde"}, "listar_pecas": nil, "historico": nil, "criar_link_upload": nil, "salvar_foto": pic, "ver_foto": {"foto_id": photoID},
+		"ping": nil, "fotos_pendentes": nil, "listar_categorias": nil, "criar_categoria": {"categoria": "cor", "nome": "Roxo"}, "remover_categoria": {"categoria": "cor", "nome": "Verde"}, "listar_pecas": nil, "historico": nil, "criar_link_upload": nil, "salvar_foto": pic, "ver_foto": {"foto_id": photoID},
 		"adicionar_peca": {"peca": "X", "tipo": "X"}, "editar_peca": {"id": 1, "peca": "X"}, "remover_peca": {"id": 1}, "desfazer": {"mudanca_id": 1},
 	} {
 		if r := call(t, stranger, name, args); !r.IsError || !strings.Contains(r.Content[0].(*sdk.TextContent).Text, domain.ErrNoCloset.Error()) {

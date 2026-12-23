@@ -12,9 +12,11 @@ import (
 )
 
 const instructions = `Closet é o guarda-roupa digital da pessoa usuária. Responda em português.
-Para cadastrar uma foto, chame adicionar_foto: abre uma caixa na conversa onde a pessoa escolhe a imagem.
+Para receber fotos, chame adicionar_foto: abre uma caixa na conversa onde a pessoa escolhe uma ou várias imagens.
 Uma foto anexada ao chat não chega a este servidor.
-Depois que a foto for enviada, chame ver_foto com o foto_id, sugira nome, tipo, cor, temperatura e ocasião, e só chame adicionar_peca depois que a pessoa confirmar.
+Depois do envio, veja cada foto com ver_foto, sugira nome, tipo, cor, temperatura e ocasião, e só chame adicionar_peca depois que a pessoa confirmar.
+Com várias fotos, trabalhe em grupos de até 5: junte as que mostram a mesma peça, mostre as sugestões numa lista numerada, cadastre o que for confirmado e siga para o próximo grupo.
+Se a pessoa quiser continuar um lote de outra conversa, chame fotos_pendentes.
 Antes de classificar, chame listar_categorias e use exatamente os nomes que ela devolver; outros são recusados.
 Se nenhum nome servir, pergunte à pessoa se pode criar um novo e só então chame criar_categoria.
 Se algo ficar incerto, anote em conferir. Para sugerir looks, use só peças que listar_pecas devolver.

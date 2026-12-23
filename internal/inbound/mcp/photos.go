@@ -14,6 +14,10 @@ type (
 	photoRef struct {
 		FotoID string `json:"foto_id" jsonschema:"identificador da foto"`
 	}
+	photoList struct {
+		Total int      `json:"total"`
+		IDs   []string `json:"foto_ids"`
+	}
 	photoData struct {
 		ImagemBase64 string `json:"imagem_base64" jsonschema:"imagem JPEG ou PNG em base64"`
 	}
@@ -22,7 +26,7 @@ type (
 func addPhotoTools(s *sdk.Server, cfg Config) {
 	sdk.AddTool(s, &sdk.Tool{
 		Name: "adicionar_foto", Title: "Adicionar foto", Annotations: readOnly,
-		Description: "Abre na conversa uma caixa para a pessoa escolher a foto de uma peça. Aguarde ela enviar.",
+		Description: "Abre na conversa uma caixa para a pessoa escolher uma ou várias fotos, até 30 por vez, da mesma peça ou de peças diferentes. Aguarde ela enviar.",
 		Meta: sdk.Meta{
 			"ui":             map[string]any{"resourceUri": photoBoxURI},
 			"ui/resourceUri": photoBoxURI, // older hosts
@@ -40,6 +44,11 @@ func addPhotoTools(s *sdk.Server, cfg Config) {
 		Description: "Mostra ao Claude uma foto já enviada, para classificar a peça.",
 	}, visiting(cfg, viewPhoto))
 
+	sdk.AddTool(s, &sdk.Tool{
+		Name: "fotos_pendentes", Title: "Fotos pendentes", Annotations: readOnly,
+		Description: "Lista as fotos enviadas que nunca foram usadas em uma peça, da mais antiga para a mais nova. Serve para continuar um lote em outra conversa.",
+	}, answering(cfg, pendingPhotos))
+
 	if cfg.Uploads != nil {
 		sdk.AddTool(s, &sdk.Tool{
 			Name: "criar_link_upload", Title: "Criar link de upload", Annotations: writes,
@@ -50,7 +59,7 @@ func addPhotoTools(s *sdk.Server, cfg Config) {
 }
 
 func openPhotoBox(context.Context, *sdk.CallToolRequest, empty) (*sdk.CallToolResult, any, error) {
-	return text("Caixa de foto aberta. Aguarde a pessoa escolher e enviar a imagem."), nil, nil
+	return text("Caixa de foto aberta. Aguarde a pessoa escolher e enviar as fotos."), nil, nil
 }
 
 func savePhoto(_ context.Context, v visit, in photoData) (photoRef, error) {
@@ -60,6 +69,11 @@ func savePhoto(_ context.Context, v visit, in photoData) (photoRef, error) {
 	}
 	id := domain.NewPhotoID()
 	return photoRef{FotoID: id}, v.SavePhoto(id, raw)
+}
+
+func pendingPhotos(ctx context.Context, v visit, _ empty) (photoList, error) {
+	ids, err := v.PendingPhotos(ctx)
+	return photoList{Total: len(ids), IDs: ids}, err
 }
 
 func viewPhoto(_ context.Context, v visit, in photoRef) (*sdk.CallToolResult, any, error) {

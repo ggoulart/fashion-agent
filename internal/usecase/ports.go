@@ -16,6 +16,7 @@ type Pieces interface {
 type Changes interface {
 	Latest(ctx context.Context, pieceID int64, limit int) ([]domain.Change, error)
 	Find(ctx context.Context, id int64) (domain.Change, error)
+	PhotosEverUsed(ctx context.Context) ([]string, error)
 }
 
 type Categories interface {
@@ -28,6 +29,7 @@ type Photos interface {
 	Save(id string, raw []byte) error
 	Load(id string) ([]byte, error)
 	Check(id string) error
+	OldestFirst() ([]string, error)
 }
 
 type Directory interface {

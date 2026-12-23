@@ -56,6 +56,13 @@ func (s changes) Find(ctx context.Context, id int64) (domain.Change, error) {
 	return c, err
 }
 
+func (s changes) PhotosEverUsed(ctx context.Context) ([]string, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT f.id FROM photos f JOIN pieces p ON p.id = f.piece_id WHERE p.closet_id = ?1
+		UNION SELECT j.value FROM changes c JOIN pieces p ON p.id = c.piece_id, json_each(c.after, '$.photos') j
+		WHERE p.closet_id = ?1 AND j.type = 'text'`, s.closetID)
+	return collect(rows, err, func(r scanner) (id string, err error) { return id, r.Scan(&id) })
+}
+
 func record(ctx context.Context, tx *sql.Tx, pieceID int64, c *domain.Change) error {
 	var before any
 	if c.Before != nil {

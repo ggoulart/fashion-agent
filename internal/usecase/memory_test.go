@@ -2,6 +2,7 @@ package usecase
 
 import (
 	"context"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -82,6 +83,15 @@ func (m *memory) Find(_ context.Context, id int64) (domain.Change, error) {
 func (m *memory) Save(id string, raw []byte) error { m.photos[id] = raw; return nil }
 
 func (m *memory) Load(id string) ([]byte, error) { return m.photos[id], m.Check(id) }
+
+func (m *memory) OldestFirst() ([]string, error) { return slices.Sorted(maps.Keys(m.photos)), nil }
+
+func (m *memory) PhotosEverUsed(context.Context) (out []string, _ error) {
+	for _, c := range m.changes {
+		out = append(out, c.After.Photos...)
+	}
+	return out, nil
+}
 
 func (m *memory) Check(id string) error {
 	if _, ok := m.photos[id]; !ok {

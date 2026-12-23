@@ -8,7 +8,7 @@ import (
 )
 
 const (
-	photoBoxURI = "ui://closet/foto-v1.html"
+	photoBoxURI = "ui://closet/foto-v2.html"
 	uiMIMEType  = "text/html;profile=mcp-app"
 )
 

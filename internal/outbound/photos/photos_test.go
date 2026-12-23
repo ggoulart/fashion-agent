@@ -9,7 +9,9 @@ import (
 	"image/color"
 	"image/jpeg"
 	"image/png"
+	"slices"
 	"testing"
+	"time"
 
 	"github.com/ggoulart/fashion-agent/internal/domain"
 	"github.com/ggoulart/fashion-agent/internal/usecase"
@@ -73,6 +75,35 @@ func TestAlbumsDontMix(t *testing.T) {
 	}
 	if err := one.Check(id); !errors.Is(err, domain.ErrPhotoNotFound) {
 		t.Errorf("found the other closet's photo: %v", err)
+	}
+}
+
+func TestOldestFirst(t *testing.T) {
+	s, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	a, want := s.Album(1), []string{}
+	for i := range 3 {
+		id := domain.NewPhotoID()
+		if err := a.Save(id, jpegWithExif(t, leftRed(20, 10), 1)); err != nil {
+			t.Fatal(err)
+		}
+		when := time.Unix(int64(1e9-i), 0)
+		if err := s.root.Chtimes("1/"+id+".jpg", when, when); err != nil {
+			t.Fatal(err)
+		}
+		want = append([]string{id}, want...)
+	}
+	if err := s.root.WriteFile("1/notes.txt", nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := a.OldestFirst(); err != nil || !slices.Equal(got, want) {
+		t.Errorf("got %v, %v, want %v", got, err, want)
+	}
+	if got, err := s.Album(2).OldestFirst(); err != nil || len(got) != 0 {
+		t.Errorf("empty album: %v, %v", got, err)
 	}
 }
 

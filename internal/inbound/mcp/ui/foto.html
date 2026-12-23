@@ -4,84 +4,156 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>Adicionar foto</title>
+<title>Adicionar fotos</title>
 <style>
   body { font: 16px/1.4 var(--font-sans, system-ui, sans-serif); margin: 0; padding: 16px; color: var(--color-text-primary, CanvasText); }
-  label, button { box-sizing: border-box; display: block; width: 100%; min-height: 48px; padding: 12px; border-radius: 12px; font: inherit; font-weight: 600; text-align: center; cursor: pointer; }
+  label, #send { box-sizing: border-box; display: block; width: 100%; min-height: 48px; padding: 12px; border-radius: 12px; font: inherit; font-weight: 600; text-align: center; cursor: pointer; }
   label { border: 2px dashed #8a3b52; }
   label:focus-within { outline: 3px solid #8a3b5266; }
-  button { border: 0; margin-top: 12px; background: #8a3b52; color: #fff; }
+  label:has(:disabled) { opacity: .5; cursor: default; }
+  #send { border: 0; margin-top: 12px; background: #8a3b52; color: #fff; }
   button:disabled { opacity: .5; cursor: default; }
   input { position: absolute; opacity: 0; width: 1px; height: 1px; }
-  canvas { display: block; max-width: 100%; max-height: 260px; margin: 12px auto 0; border-radius: 12px; }
+  #photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 8px; margin: 12px 0 0; padding: 0; list-style: none; }
+  #photos:empty { display: none; }
+  #photos li { position: relative; aspect-ratio: 1; }
+  canvas { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: 10px; }
+  .drop { position: absolute; top: 0; right: 0; width: 44px; height: 44px; padding: 0; border: 0; background: none; cursor: pointer; }
+  .drop::after { content: "×"; position: absolute; top: 4px; right: 4px; width: 24px; height: 24px; border-radius: 50%; background: #000a; color: #fff; font: 18px/24px system-ui, sans-serif; }
+  .sent canvas { opacity: .45; }
+  .sent::after, .failed::after { position: absolute; left: 4px; bottom: 4px; padding: 0 8px; border-radius: 10px; color: #fff; font-size: 13px; }
+  .sent::after { content: "enviada"; background: #2c6e49; }
+  .failed::after { content: "falhou"; background: #b3261e; }
   #status { margin: 12px 0 0; min-height: 1.4em; }
   [hidden] { display: none !important; }
 </style>
 </head>
 <body>
-<label id="pick">Escolher foto da peça<input id="file" type="file" accept="image/*"></label>
-<canvas id="preview" hidden></canvas>
-<button id="send" hidden>Enviar foto</button>
+<label id="pick"><span id="pick-text">Escolher fotos</span><input id="file" type="file" accept="image/*" multiple></label>
+<ul id="photos"></ul>
+<button id="send" hidden></button>
 <p id="status" role="status">Conectando…</p>
 
 <script type="module">/*EXT_APPS*/</script>
 <script type="module">
 const $ = (id) => document.getElementById(id);
 const say = (t) => { $("status").textContent = t; };
-const MAX_SIDE = 1280;
-const app = new globalThis.McpApp({ name: "Closet", version: "0.1.0" });
+const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+const MAX_SIDE = 1280, THUMB_SIDE = 240, MAX_PHOTOS = 30;
+const app = new globalThis.McpApp({ name: "Closet", version: "0.2.0" });
+const photos = [];
 
-// Shrinks the photo and turns whatever the phone can open (HEIC included) into JPEG.
-async function draw(file) {
-  const bmp = await createImageBitmap(file, { imageOrientation: "from-image" });
-  const k = Math.min(1, MAX_SIDE / Math.max(bmp.width, bmp.height));
-  const c = $("preview");
-  c.width = Math.max(1, Math.round(bmp.width * k));
-  c.height = Math.max(1, Math.round(bmp.height * k));
+function scaled(source, side) {
+  const k = Math.min(1, side / Math.max(source.width, source.height));
+  const c = document.createElement("canvas");
+  c.width = Math.max(1, Math.round(source.width * k));
+  c.height = Math.max(1, Math.round(source.height * k));
   const g = c.getContext("2d");
   g.fillStyle = "#fff";
   g.fillRect(0, 0, c.width, c.height);
-  g.drawImage(bmp, 0, 0, c.width, c.height);
-  bmp.close();
+  g.drawImage(source, 0, 0, c.width, c.height);
+  return c;
+}
+
+// Turns whatever the phone can open (HEIC included) into a small JPEG.
+async function prepare(file) {
+  const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
+  const large = scaled(bitmap, MAX_SIDE);
+  bitmap.close();
+  const base64 = large.toDataURL("image/jpeg", 0.85).split(",")[1];
+  const thumb = scaled(large, THUMB_SIDE);
+  large.width = large.height = 0;
+  return { base64, thumb };
+}
+
+function show(photo) {
+  const drop = document.createElement("button");
+  drop.className = "drop";
+  drop.setAttribute("aria-label", "Tirar esta foto");
+  drop.onclick = () => {
+    photos.splice(photos.indexOf(photo), 1);
+    photo.item.remove();
+    refresh();
+    say("");
+  };
+  photo.item = document.createElement("li");
+  photo.item.append(photo.thumb, drop);
+  $("photos").append(photo.item);
+}
+
+function refresh(busy = false) {
+  const waiting = photos.filter((p) => !p.id).length;
+  $("send").hidden = photos.length === 0;
+  $("send").textContent = waiting ? `Enviar ${count(waiting, "foto", "fotos")}` : "Continuar";
+  $("pick-text").textContent = photos.length ? "Escolher mais fotos" : "Escolher fotos";
+  $("send").disabled = busy;
+  $("file").disabled = busy || photos.length >= MAX_PHOTOS;
+  for (const p of photos) p.item.querySelector(".drop").hidden = busy || Boolean(p.id);
 }
 
 $("file").onchange = async () => {
-  const file = $("file").files[0];
-  if (!file) return;
-  $("send").hidden = true;
-  say("Preparando a foto…");
-  try {
-    await draw(file);
-    $("preview").hidden = $("send").hidden = false;
-    say("");
-  } catch (e) {
-    $("preview").hidden = true;
-    say("Não consegui abrir essa imagem. Tente uma foto em JPEG ou PNG.");
+  const chosen = [...$("file").files];
+  $("file").value = "";
+  const files = chosen.slice(0, MAX_PHOTOS - photos.length);
+  let unreadable = 0;
+  for (const [i, file] of files.entries()) {
+    refresh(true);
+    say(`Preparando ${i + 1} de ${files.length}…`);
+    try {
+      const photo = await prepare(file);
+      photos.push(photo);
+      show(photo);
+    } catch (e) {
+      unreadable++;
+    }
   }
+  refresh();
+  const notes = [];
+  if (unreadable) notes.push(`${count(unreadable, "imagem não abriu", "imagens não abriram")}: tente em JPEG ou PNG.`);
+  if (chosen.length > files.length) notes.push(`São até ${MAX_PHOTOS} fotos por vez: ${count(chosen.length - files.length, "ficou", "ficaram")} de fora.`);
+  say(notes.join(" "));
 };
 
+async function upload(photo) {
+  const r = await app.callServerTool({ name: "salvar_foto", arguments: { imagem_base64: photo.base64 } });
+  const id = r.structuredContent?.foto_id;
+  if (r.isError || !id) throw new Error(r.content?.[0]?.text ?? "resposta inesperada");
+  photo.id = id;
+  photo.base64 = null;
+}
+
 $("send").onclick = async () => {
-  $("send").disabled = $("file").disabled = true;
-  say("Enviando…");
-  let id;
-  try {
-    const imagem_base64 = $("preview").toDataURL("image/jpeg", 0.85).split(",")[1];
-    const r = await app.callServerTool({ name: "salvar_foto", arguments: { imagem_base64 } });
-    id = r.structuredContent?.foto_id;
-    if (r.isError || !id) throw new Error(r.content?.[0]?.text ?? "resposta inesperada");
-  } catch (e) {
-    say("Não foi possível enviar: " + e.message);
-    $("send").disabled = $("file").disabled = false;
+  refresh(true);
+  let problem = "";
+  for (const [i, photo] of photos.entries()) {
+    if (photo.id) continue;
+    say(`Enviando ${i + 1} de ${photos.length}…`);
+    photo.item.className = "";
+    try {
+      await upload(photo);
+      photo.item.className = "sent";
+    } catch (e) {
+      photo.item.className = "failed";
+      problem = e.message;
+    }
+  }
+  const failed = photos.filter((p) => !p.id).length;
+  if (failed) {
+    refresh();
+    say(`${count(failed, "foto não foi enviada", "fotos não foram enviadas")}: ${problem}. Tente de novo, ou tire do lote.`);
     return;
   }
   $("send").hidden = $("pick").hidden = true;
-  say("Foto enviada!");
-  const text = `Enviei a foto da peça (foto_id: ${id}). Veja a foto e sugira a classificação.`;
+  const sent = count(photos.length, "foto enviada", "fotos enviadas");
+  const text = photos.length === 1
+    ? `Enviei 1 foto (foto_id: ${photos[0].id}). Veja a foto e sugira a classificação.`
+    : `Enviei ${photos.length} fotos, na ordem em que escolhi. Junte as que mostram a mesma peça e sugira a classificação de cada peça.\nfoto_ids: ${photos.map((p) => p.id).join(", ")}`;
+  say(`${sent}!`);
   try {
     const r = await app.sendMessage({ role: "user", content: [{ type: "text", text }] });
     if (r?.isError) throw new Error();
   } catch (e) {
-    say(`Foto enviada! Agora escreva ao Claude: "veja a foto ${id}".`);
+    say(`${sent}! Agora escreva ao Claude: "veja as fotos pendentes".`);
   }
 };
 
