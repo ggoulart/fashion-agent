@@ -23,18 +23,20 @@ var _ domain.Pieces = (*Store)(nil)
 // piece fixes the JSON written to the history, whatever happens to the
 // domain's names. Its fields must match domain.Piece.
 type piece struct {
-	N         int64    `json:"n"`
-	Name      string   `json:"name"`
-	Type      string   `json:"type"`
-	Colors    []string `json:"colors"`
-	Weathers  []string `json:"weathers"`
-	Occasions []string `json:"occasions"`
-	Brand     string   `json:"brand"`
-	Doubt     string   `json:"doubt"`
-	Link      string   `json:"link"`
-	LinkText  string   `json:"link_text"`
-	Photos    []string `json:"photos"`
-	Removed   bool     `json:"removed"`
+	N         int64             `json:"n"`
+	Name      string            `json:"name"`
+	Type      string            `json:"type"`
+	Colors    []string          `json:"colors"`
+	Weathers  []string          `json:"weathers"`
+	Occasions []string          `json:"occasions"`
+	Brand     string            `json:"brand"`
+	Doubt     string            `json:"doubt"`
+	Link      string            `json:"link"`
+	LinkText  string            `json:"link_text"`
+	Details   map[string]string `json:"details"`
+	Official  bool              `json:"official"`
+	Photos    []string          `json:"photos"`
+	Removed   bool              `json:"removed"`
 }
 
 // Open opens the database file, creating it if needed.
@@ -70,6 +72,7 @@ const (
 		(SELECT json_group_array(c.name ORDER BY l.position) FROM piece_occasions l JOIN occasions c ON c.id = l.occasion_id WHERE l.n = p.n),
 		coalesce((SELECT name FROM brands WHERE id = p.brand_id), ''),
 		p.doubt, p.link, p.link_text,
+		(SELECT json_group_object(label, value) FROM piece_details WHERE n = p.n), p.official,
 		(SELECT json_group_array(id ORDER BY position) FROM photos WHERE n = p.n),
 		p.removed FROM pieces p`
 	selectChanges = "SELECT id, at, who, action, before, after FROM changes"
@@ -101,15 +104,15 @@ func (s *Store) Create(ctx context.Context, c domain.Change) (domain.Change, err
 		}
 		p := c.After
 		res, err := tx.ExecContext(ctx, `INSERT INTO pieces
-			(name, type_id, brand_id, doubt, link, link_text, removed) VALUES (?,?,?,?,?,?,?)`,
-			p.Name, r.typeID, r.brandID, p.Doubt, p.Link, p.LinkText, p.Removed)
+			(name, type_id, brand_id, doubt, link, link_text, official, removed) VALUES (?,?,?,?,?,?,?,?)`,
+			p.Name, r.typeID, r.brandID, p.Doubt, p.Link, p.LinkText, p.Official, p.Removed)
 		if err != nil {
 			return err
 		}
 		if c.After.N, err = res.LastInsertId(); err != nil {
 			return err
 		}
-		if err := saveLists(ctx, tx, c.After.N, r, p.Photos); err != nil {
+		if err := errors.Join(saveLists(ctx, tx, c.After.N, r, p.Photos), saveDetails(ctx, tx, c.After.N, p.Details)); err != nil {
 			return err
 		}
 		return record(ctx, tx, &c)
@@ -137,11 +140,11 @@ func (s *Store) Update(ctx context.Context, n int64, decide func(domain.Piece) (
 		}
 		p := c.After
 		if _, err := tx.ExecContext(ctx, `UPDATE pieces SET name=?, type_id=?, brand_id=?,
-			doubt=?, link=?, link_text=?, removed=? WHERE n=?`,
-			p.Name, r.typeID, r.brandID, p.Doubt, p.Link, p.LinkText, p.Removed, n); err != nil {
+			doubt=?, link=?, link_text=?, official=?, removed=? WHERE n=?`,
+			p.Name, r.typeID, r.brandID, p.Doubt, p.Link, p.LinkText, p.Official, p.Removed, n); err != nil {
 			return err
 		}
-		if err := saveLists(ctx, tx, n, r, p.Photos); err != nil {
+		if err := errors.Join(saveLists(ctx, tx, n, r, p.Photos), saveDetails(ctx, tx, n, p.Details)); err != nil {
 			return err
 		}
 		return record(ctx, tx, &c)
@@ -194,14 +197,15 @@ func collect[T any](rows *sql.Rows, err error, scan func(scanner) (T, error)) ([
 }
 
 func scanPiece(r scanner) (p domain.Piece, err error) {
-	var colors, weathers, occasions, photos string
-	if err = r.Scan(&p.N, &p.Name, &p.Type, &colors, &weathers, &occasions, &p.Brand, &p.Doubt, &p.Link, &p.LinkText, &photos, &p.Removed); err != nil {
+	var colors, weathers, occasions, details, photos string
+	if err = r.Scan(&p.N, &p.Name, &p.Type, &colors, &weathers, &occasions, &p.Brand, &p.Doubt, &p.Link, &p.LinkText, &details, &p.Official, &photos, &p.Removed); err != nil {
 		return p, err
 	}
 	return p, errors.Join(
 		json.Unmarshal([]byte(colors), &p.Colors),
 		json.Unmarshal([]byte(weathers), &p.Weathers),
 		json.Unmarshal([]byte(occasions), &p.Occasions),
+		json.Unmarshal([]byte(details), &p.Details),
 		json.Unmarshal([]byte(photos), &p.Photos))
 }
 
@@ -228,6 +232,9 @@ func scanChange(r scanner) (c domain.Change, err error) {
 func fromJSON(s string) (domain.Piece, error) {
 	var p piece
 	err := json.Unmarshal([]byte(s), &p)
+	if p.Details == nil { // written before there were details
+		p.Details = map[string]string{}
+	}
 	return domain.Piece(p), err
 }
 

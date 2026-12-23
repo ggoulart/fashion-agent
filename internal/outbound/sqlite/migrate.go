@@ -42,6 +42,15 @@ ALTER TABLE pieces ADD COLUMN link TEXT NOT NULL DEFAULT '';
 ALTER TABLE pieces ADD COLUMN link_text TEXT NOT NULL DEFAULT '';`),
 
 	textToCategories,
+
+	script(`
+CREATE TABLE piece_details (
+	n     INTEGER NOT NULL REFERENCES pieces(n),
+	label TEXT NOT NULL,
+	value TEXT NOT NULL,
+	PRIMARY KEY (n, label)
+) STRICT, WITHOUT ROWID;
+ALTER TABLE pieces ADD COLUMN official INTEGER NOT NULL DEFAULT 0; -- the first photo is the shop's`),
 }
 
 func (s *Store) migrate() error {

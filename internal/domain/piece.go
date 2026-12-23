@@ -5,6 +5,7 @@ package domain
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"net/url"
 	"slices"
 	"strings"
@@ -13,21 +14,23 @@ import (
 )
 
 const (
-	maxText   = 200
-	maxLink   = 2000
-	maxPhotos = 10
-	maxNames  = 20
+	maxText    = 200
+	maxLink    = 2000
+	maxPhotos  = 10
+	maxNames   = 20
+	maxDetails = 20
 )
 
 // These messages are shown to the person as they are.
 var (
-	ErrPieceNotFound = errors.New("peça não encontrada")
-	ErrNoChange      = errors.New("nada mudou: a peça já está assim")
-	ErrNoName        = errors.New("a peça precisa de um nome")
-	ErrTextTooLong   = fmt.Errorf("texto longo demais: o limite é %d caracteres por campo", maxText)
-	ErrTooManyNames  = fmt.Errorf("o limite é %d cores, temperaturas ou ocasiões por peça", maxNames)
-	ErrBadLink       = fmt.Errorf("o link precisa ser um endereço completo, começando com https:// ou http://, de até %d caracteres", maxLink)
-	ErrTooManyPhotos = fmt.Errorf("o limite é %d fotos por peça", maxPhotos)
+	ErrPieceNotFound  = errors.New("peça não encontrada")
+	ErrNoChange       = errors.New("nada mudou: a peça já está assim")
+	ErrNoName         = errors.New("a peça precisa de um nome")
+	ErrTextTooLong    = fmt.Errorf("texto longo demais: o limite é %d caracteres por campo", maxText)
+	ErrTooManyNames   = fmt.Errorf("o limite é %d cores, temperaturas ou ocasiões por peça", maxNames)
+	ErrTooManyDetails = fmt.Errorf("o limite é %d detalhes por peça", maxDetails)
+	ErrBadLink        = fmt.Errorf("o link precisa ser um endereço completo, começando com https:// ou http://, de até %d caracteres", maxLink)
+	ErrTooManyPhotos  = fmt.Errorf("o limite é %d fotos por peça", maxPhotos)
 )
 
 // Piece is one piece of clothing. Type, Brand, Colors, Weathers and Occasions
@@ -40,9 +43,11 @@ type Piece struct {
 	Weathers  []string
 	Occasions []string
 	Brand     string
-	Doubt     string // what is still to be confirmed about it
-	Link      string // web address of the piece in a shop
-	LinkText  string // what to show for Link, such as the shop and price
+	Doubt     string            // what is still to be confirmed about it
+	Link      string            // web address of the piece in a shop
+	LinkText  string            // what to show for Link, such as the shop and price
+	Details   map[string]string // what the shop says about it, such as "Material": "100% algodão"
+	Official  bool              // the first photo is the shop's
 	Photos    []string
 	Removed   bool
 }
@@ -51,6 +56,8 @@ type Piece struct {
 // current one, so an empty one clears it.
 type Edit struct {
 	Name, Type, Brand, Doubt, Link, LinkText *string
+	Official                                 *bool
+	Details                                  map[string]string // only these labels change; an empty value removes one
 	Colors, Weathers, Occasions              []string
 	AddPhotos, RemovePhotos                  []string
 }
@@ -72,9 +79,28 @@ func (p Piece) with(e Edit) Piece {
 			*f.dst = f.src
 		}
 	}
+	if e.Official != nil {
+		p.Official = *e.Official
+	}
+	p.Details = mergeDetails(p.Details, e.Details)
 	kept := slices.DeleteFunc(slices.Clone(p.Photos), func(id string) bool { return slices.Contains(e.RemovePhotos, id) })
 	p.Photos = append(kept, e.AddPhotos...)
 	return p
+}
+
+// mergeDetails returns a new map: the current details may be in the history.
+func mergeDetails(now, changes map[string]string) map[string]string {
+	out, spelling := map[string]string{}, map[string]string{}
+	for _, from := range []map[string]string{now, changes} {
+		for _, label := range slices.Sorted(maps.Keys(from)) {
+			key := fold(label)
+			if _, ok := spelling[key]; !ok {
+				spelling[key] = label
+			}
+			out[spelling[key]] = from[label]
+		}
+	}
+	return out
 }
 
 // clean normalizes spacing and lists, drops repeated photos and a link text without a
@@ -98,6 +124,19 @@ func (p Piece) clean() (Piece, error) {
 			}
 		}
 	}
+	details := map[string]string{}
+	for label, value := range p.Details {
+		if label, value = capitalize(tidy(label)), tidy(value); label == "" || value == "" {
+			continue
+		}
+		if max(utf8.RuneCountInString(label), utf8.RuneCountInString(value)) > maxText {
+			return p, ErrTextTooLong
+		}
+		if details[label] = value; len(details) > maxDetails {
+			return p, ErrTooManyDetails
+		}
+	}
+	p.Details = details
 	if p.Name == "" {
 		return p, ErrNoName
 	}
@@ -168,6 +207,9 @@ type Filter struct {
 func (f Filter) match(p Piece) bool {
 	colors, weathers, occasions := strings.Join(p.Colors, ", "), strings.Join(p.Weathers, ", "), strings.Join(p.Occasions, ", ")
 	all := fold(strings.Join([]string{p.Name, p.Type, colors, weathers, occasions, p.Brand, p.Doubt, p.LinkText}, " "))
+	for label, value := range p.Details {
+		all += " " + fold(label+" "+value)
+	}
 	for _, word := range strings.Fields(fold(f.Text)) {
 		if !strings.Contains(all, word) {
 			return false

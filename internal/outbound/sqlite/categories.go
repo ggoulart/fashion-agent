@@ -92,6 +92,18 @@ func saveLists(ctx context.Context, tx *sql.Tx, n int64, r refs, photos []string
 	return nil
 }
 
+func saveDetails(ctx context.Context, tx *sql.Tx, n int64, details map[string]string) error {
+	if _, err := tx.ExecContext(ctx, "DELETE FROM piece_details WHERE n = ?", n); err != nil {
+		return err
+	}
+	for label, value := range details {
+		if _, err := tx.ExecContext(ctx, "INSERT INTO piece_details (n, label, value) VALUES (?,?,?)", n, label, value); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func anys[T any](in []T) []any {
 	out := make([]any, len(in))
 	for i, v := range in {

@@ -25,6 +25,9 @@ func open(t *testing.T, path string) *Store {
 
 func create(t *testing.T, s *Store, p domain.Piece) domain.Change {
 	t.Helper()
+	if p.Details == nil {
+		p.Details = map[string]string{}
+	}
 	if p.Photos == nil {
 		p.Photos = []string{}
 	}
@@ -39,13 +42,15 @@ func TestEverythingSurvivesReopening(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "closet.db")
 	s := open(t, path)
 	added := create(t, s, domain.Piece{Name: "'); DROP TABLE pieces; --", Type: "t", Colors: []string{"c", "a"}, Weathers: []string{"w"},
-		Occasions: []string{"o", "b"}, Brand: "b", Doubt: "d", Link: "https://loja.example/x", LinkText: "Loja", Photos: []string{"x", "y"}})
+		Occasions: []string{"o", "b"}, Brand: "b", Doubt: "d", Link: "https://loja.example/x", LinkText: "Loja",
+		Details: map[string]string{"Material": "lã", "Cano": "33"}, Official: true, Photos: []string{"x", "y"}})
 	edited, err := s.Update(t.Context(), added.After.N, func(p domain.Piece) (domain.Change, error) {
 		if !reflect.DeepEqual(p, added.After) {
 			t.Errorf("current piece = %+v, want %+v", p, added.After)
 		}
 		after := p
 		after.Name, after.Photos, after.Removed = "Saia", []string{}, true
+		after.Details = map[string]string{"Material": "seda"}
 		return domain.Change{When: added.When, Who: "ele", Action: domain.Edited, Before: &p, After: after}, nil
 	})
 	if err != nil {
@@ -135,9 +140,9 @@ func TestTextColumnsBecomeCategories(t *testing.T) {
 	raw.Close()
 
 	first := domain.Piece{N: 7, Name: "Saia", Type: "saia", Colors: []string{"Preto"}, Weathers: []string{},
-		Occasions: []string{"Dia a dia"}, Brand: "Zara", Photos: []string{}}
+		Occasions: []string{"Dia a dia"}, Brand: "Zara", Details: map[string]string{}, Photos: []string{}}
 	now := domain.Piece{N: 7, Name: "Saia", Type: "saia", Colors: []string{"Preto", "Branco"}, Weathers: []string{"Calor", "Meia estação"},
-		Occasions: []string{"Fashion", "Dia a dia"}, Brand: "Zara", Doubt: "d", Link: "https://a.example", LinkText: "A", Photos: []string{"y", "x"}}
+		Occasions: []string{"Fashion", "Dia a dia"}, Brand: "Zara", Doubt: "d", Link: "https://a.example", LinkText: "A", Details: map[string]string{}, Photos: []string{"y", "x"}}
 	for range 2 { // the second time there is nothing left to migrate
 		s := open(t, path)
 		if ps, err := s.List(t.Context(), false); err != nil || !reflect.DeepEqual(ps, []domain.Piece{now}) {

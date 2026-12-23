@@ -3,6 +3,7 @@ package domain
 import (
 	"context"
 	"errors"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -256,6 +257,34 @@ func TestCategories(t *testing.T) {
 	n := add(t, c, Piece{Name: "Saia", Weathers: []string{"Calor", "Frio"}}).After.N
 	if ch, err := c.Edit(t.Context(), "ela", n, Edit{Weathers: []string{}}); err != nil || len(ch.After.Weathers) != 0 {
 		t.Errorf("an empty list should clear the field: %+v, %v", ch.After, err)
+	}
+}
+
+func TestDetails(t *testing.T) {
+	c, yes := newCloset(t), true
+	n := add(t, c, Piece{Name: "Bota", Details: map[string]string{" material ": "couro", "Cano": "33 cm", "Vazio": " "}}).After.N
+	ch, err := c.Edit(t.Context(), "ela", n, Edit{Official: &yes, Details: map[string]string{"MATERIAL": "PU", "cano": "", "bico": "redondo"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := map[string]string{"Material": "PU", "Bico": "redondo"}; !maps.Equal(ch.After.Details, want) || !ch.After.Official {
+		t.Errorf("after edit: %+v", ch.After)
+	}
+	if want := map[string]string{"Material": "couro", "Cano": "33 cm"}; !maps.Equal(ch.Before.Details, want) {
+		t.Errorf("history lost the old details: %v", ch.Before.Details)
+	}
+	if names(t, c, Filter{Text: "bico redondo"}) != "Bota" {
+		t.Error("details are not searchable")
+	}
+	many := map[string]string{}
+	for i := range maxDetails + 1 {
+		many[strconv.Itoa(i)] = "x"
+	}
+	if _, err := c.Edit(t.Context(), "ela", n, Edit{Details: many}); !errors.Is(err, ErrTooManyDetails) {
+		t.Errorf("too many details: %v", err)
+	}
+	if back, err := c.Undo(t.Context(), "ela", ch.ID); err != nil || back.After.Official || len(back.After.Details) != 2 {
+		t.Errorf("undo: %+v, %v", back.After, err)
 	}
 }
 
