@@ -14,11 +14,20 @@ import (
 
 type fakeDir struct {
 	domain.Directory
-	infos  []domain.Info
-	pieces []domain.Piece
+	closets []domain.Summary
+	pieces  []domain.Piece
 }
 
-func (f fakeDir) Closets(context.Context) ([]domain.Info, error) { return f.infos, nil }
+func (f fakeDir) Closets(context.Context) ([]domain.Summary, error) { return f.closets, nil }
+
+func (f fakeDir) ClosetAt(_ context.Context, slug string) (domain.Info, error) {
+	for _, c := range f.closets {
+		if c.Slug == slug {
+			return c.Info, nil
+		}
+	}
+	return domain.Info{}, domain.ErrNoCloset
+}
 
 func (f fakeDir) Pieces(id int64) domain.Pieces {
 	if id == 1 {
@@ -38,7 +47,7 @@ func (f fakePieces) List(context.Context, bool) ([]domain.Piece, error) { return
 
 type fakeAlbums struct{}
 
-func (fakeAlbums) Album(id int64) (domain.Photos, error) { return fakePhotos{own: id == 1}, nil }
+func (fakeAlbums) Album(id int64) domain.Photos { return fakePhotos{own: id == 1} }
 
 type fakePhotos struct {
 	domain.Photos
@@ -54,16 +63,16 @@ func (f fakePhotos) Load(id string) ([]byte, error) {
 
 const photoID = "0123456789abcdef0123456789abcdef"
 
-var twoClosets = []domain.Info{{ID: 1, Slug: "um", Name: "Closet <A>", Pieces: 4}, {ID: 2, Slug: "outro", Name: "Closet B"}}
+var twoClosets = []domain.Summary{{Info: domain.Info{ID: 1, Slug: "um", Name: "Closet <A>"}, Pieces: 4}, {Info: domain.Info{ID: 2, Slug: "outro", Name: "Closet B"}}}
 
 func get(t *testing.T, url string) (int, string, *httptest.ResponseRecorder) {
 	t.Helper()
 	return visit(t, twoClosets, "/um"+url)
 }
 
-func visit(t *testing.T, infos []domain.Info, url string, cookies ...*http.Cookie) (int, string, *httptest.ResponseRecorder) {
+func visit(t *testing.T, closets []domain.Summary, url string, cookies ...*http.Cookie) (int, string, *httptest.ResponseRecorder) {
 	t.Helper()
-	h, err := NewHandler(domain.NewClosets(fakeDir{infos: infos, pieces: []domain.Piece{
+	h, err := NewHandler(domain.NewClosets(fakeDir{closets: closets, pieces: []domain.Piece{
 		{ID: 1, Name: "Regata", Type: "Blusa", Colors: []string{"Preto"}, Weathers: []string{"Calor"}, Brand: "Adidas"},
 		{ID: 2, Name: "Blusa de lã", Type: "Tricô", Colors: []string{"Preto", "Branco"}, Weathers: []string{"Frio"}, Official: true,
 			Photos: []string{photoID, photoID}, Link: "https://www.loja.example/x?a=1&b=2", LinkText: "Tricô Loja", PriceCents: 3105,

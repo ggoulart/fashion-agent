@@ -18,12 +18,12 @@ const (
 	maxChanges     = 100
 )
 
-var errTextTooLong = fmt.Errorf("texto longo demais: o limite é %d caracteres por campo", maxText)
+var errTextTooLong = domain.UserError(fmt.Sprintf("texto longo demais: o limite é %d caracteres por campo", maxText))
 
 func (in addInput) piece() (domain.Piece, error) {
 	var c cleaner
 	return domain.Piece{
-		Name: c.text(in.Name), Type: capitalize(c.text(in.Type)), Brand: c.text(in.Brand), Doubt: c.text(in.Doubt),
+		Name: c.text(in.Name), Type: c.text(in.Type), Brand: c.text(in.Brand), Doubt: c.text(in.Doubt),
 		Colors: c.names(in.Colors), Weathers: c.names(in.Weathers), Occasions: c.names(in.Occasions),
 		Link: strings.TrimSpace(in.Link), LinkText: c.text(in.LinkText), PriceCents: in.PriceCents,
 		Details: c.details(in.Details), Official: in.Official, Photos: in.Photos,
@@ -33,7 +33,7 @@ func (in addInput) piece() (domain.Piece, error) {
 func (in editInput) edit() (domain.Edit, error) {
 	var c cleaner
 	return domain.Edit{
-		Name: ifSent(in.Name, c.text), Type: ifSent(ifSent(in.Type, c.text), capitalize), Brand: ifSent(in.Brand, c.text), Doubt: ifSent(in.Doubt, c.text),
+		Name: ifSent(in.Name, c.text), Type: ifSent(in.Type, c.text), Brand: ifSent(in.Brand, c.text), Doubt: ifSent(in.Doubt, c.text),
 		Colors: c.names(in.Colors), Weathers: c.names(in.Weathers), Occasions: c.names(in.Occasions),
 		Link: ifSent(in.Link, strings.TrimSpace), LinkText: ifSent(in.LinkText, c.text), PriceCents: in.PriceCents,
 		Details: c.details(in.Details), Official: in.Official, AddPhotos: in.AddPhotos, RemovePhotos: in.RemovePhotos,
@@ -54,16 +54,14 @@ func (c *cleaner) text(s string) string {
 	return s
 }
 
-func (c *cleaner) names(values []string) []string {
-	if values == nil {
+func (c *cleaner) names(sent []string) []string {
+	if sent == nil {
 		return nil
 	}
 	out := []string{}
-	for _, v := range values {
-		for _, name := range strings.FieldsFunc(v, func(r rune) bool { return strings.ContainsRune(",;/", r) }) {
-			if name = c.text(name); name != "" {
-				out = append(out, capitalize(name))
-			}
+	for _, name := range sent {
+		if name = c.text(name); name != "" {
+			out = append(out, name)
 		}
 	}
 	return out

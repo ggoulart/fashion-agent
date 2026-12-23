@@ -9,19 +9,19 @@ import (
 
 func TestAddInputIsCleaned(t *testing.T) {
 	p, err := addInput{
-		Name: "  Calça\n reta ", Type: " calça", Colors: []string{" azul  claro, preto", "", "élégant;x/y"}, Link: " https://a.example/x ",
+		Name: "  Calça\n reta ", Type: " Calça", Colors: []string{" Azul  claro", "", "Preto"}, Link: " https://a.example/x ",
 		Details: map[string]string{" material ": " 100%  algodão", " ": "x"},
 	}.piece()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := fmt.Sprintf("%s|%s|%q|%s|%v", p.Name, p.Type, p.Colors, p.Link, p.Details); got != `Calça reta|Calça|["Azul claro" "Preto" "Élégant" "X" "Y"]|https://a.example/x|map[Material:100% algodão]` {
+	if got := fmt.Sprintf("%s|%s|%q|%s|%v", p.Name, p.Type, p.Colors, p.Link, p.Details); got != `Calça reta|Calça|["Azul claro" "Preto"]|https://a.example/x|map[Material:100% algodão]` {
 		t.Errorf("got %s", got)
 	}
 }
 
 func TestEditInputTellsClearedFromNotSent(t *testing.T) {
-	kind, empty := " bota ", " "
+	kind, empty := " Bota ", " "
 	e, err := editInput{Type: &kind, Brand: &empty, Colors: []string{}, Details: map[string]string{"cano": " "}}.edit()
 	if err != nil {
 		t.Fatal(err)

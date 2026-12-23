@@ -73,7 +73,7 @@ func secure(next http.Handler) http.Handler {
 
 type closetsPage struct {
 	Title   string
-	Closets []domain.Info
+	Closets []domain.Summary
 }
 
 const lastCloset = "closet"

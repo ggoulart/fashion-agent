@@ -21,9 +21,10 @@ type Photos interface {
 
 type Closet struct {
 	Info
-	pieces  Pieces
-	changes Changes
-	photos  Photos
+	pieces     Pieces
+	changes    Changes
+	photos     Photos
+	categories Categories
 }
 
 func (c *Closet) Search(ctx context.Context, f Filter) ([]Piece, error) {
@@ -43,6 +44,13 @@ func (c *Closet) Add(ctx context.Context, who string, p Piece) (Change, error) {
 	if err := c.photosExist(p.Photos); err != nil {
 		return Change{}, err
 	}
+	known, err := c.categories.CategoryNames(ctx)
+	if err != nil {
+		return Change{}, err
+	}
+	if err := p.checkCategories(known); err != nil {
+		return Change{}, err
+	}
 	return c.pieces.Create(ctx, change(who, Added, nil, p))
 }
 
@@ -50,7 +58,17 @@ func (c *Closet) Edit(ctx context.Context, who string, id int64, e Edit) (Change
 	if err := c.photosExist(e.AddPhotos); err != nil {
 		return Change{}, err
 	}
-	return c.update(ctx, who, Edited, id, func(p Piece) (Piece, error) { return p.with(e).validated() })
+	known, err := c.categories.CategoryNames(ctx)
+	if err != nil {
+		return Change{}, err
+	}
+	return c.update(ctx, who, Edited, id, func(p Piece) (Piece, error) {
+		p, err := p.with(e).validated()
+		if err != nil {
+			return p, err
+		}
+		return p, p.checkCategories(known)
+	})
 }
 
 func (c *Closet) Remove(ctx context.Context, who string, id int64) (Change, error) {

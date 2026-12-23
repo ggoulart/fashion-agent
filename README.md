@@ -56,6 +56,7 @@ No servidor: `docker compose exec closet /closet list`. Pode rodar com o site no
 ## Ações do agente
 
 - Peças: `listar_pecas`, `adicionar_peca`, `editar_peca`, `remover_peca`
+- Categorias: `listar_categorias`, `criar_categoria`, `remover_categoria` (só se nenhuma peça usar)
 - Histórico: `historico`, `desfazer`
 - Fotos: `adicionar_foto` (abre a caixa de foto), `salvar_foto` (só a caixa usa), `ver_foto`
   e, se ativado, `criar_link_upload`
@@ -69,7 +70,8 @@ A caixa embute o cliente oficial `@modelcontextprotocol/ext-apps` 1.7.5 (MIT), e
 As tabelas são `closets`, `users` (e-mail e closet de cada um), `pieces` (peças), `types`, `brands`, `colors`, `weathers` e `occasions`
 (categorias), `piece_colors`, `piece_weathers` e `piece_occasions` (ligações), `piece_details`
 (ficha da loja), `photos` e `changes` (histórico).
-Cada closet numera as suas peças a partir de 1 (`number`); as categorias servem a todos. Cada categoria tem uma grafia só: "adidas" vira a "Adidas" que já existe.
+Cada closet numera as suas peças a partir de 1 (`number`); as categorias servem a todos. Uma peça só aceita categorias que já existem;
+um nome novo entra com `criar_categoria`, e as temperaturas são fixas.
 
 Em `CLOSET_DATA_DIR`: `closet.db` (SQLite, com os arquivos `-wal` e `-shm` ao lado) e
 `photos/`, com uma pasta por closet. Nada é apagado: remover só esconde a peça, e toda mudança guarda o antes e o

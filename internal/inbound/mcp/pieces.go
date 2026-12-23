@@ -48,11 +48,11 @@ type (
 	}
 	addInput struct {
 		Name       string            `json:"peca" jsonschema:"nome curto da peça, por exemplo: Calça jeans reta"`
-		Type       string            `json:"tipo" jsonschema:"categoria, por exemplo: Blusa, Calça, Vestido, Casaco"`
-		Colors     []string          `json:"cores,omitempty" jsonschema:"uma cor por item, a principal primeiro; preto e branco são dois itens"`
-		Weathers   []string          `json:"temperaturas,omitempty" jsonschema:"Calor, Meia estação, Frio ou Camada"`
-		Occasions  []string          `json:"ocasioes,omitempty" jsonschema:"por exemplo: Dia a dia, Home office, Formal, Designer, Fashion, Básico"`
-		Brand      string            `json:"marca,omitempty"`
+		Type       string            `json:"tipo" jsonschema:"um dos tipos de listar_categorias"`
+		Colors     []string          `json:"cores,omitempty" jsonschema:"cores de listar_categorias, uma por item, a principal primeiro"`
+		Weathers   []string          `json:"temperaturas,omitempty" jsonschema:"temperaturas de listar_categorias"`
+		Occasions  []string          `json:"ocasioes,omitempty" jsonschema:"ocasiões de listar_categorias"`
+		Brand      string            `json:"marca,omitempty" jsonschema:"uma das marcas de listar_categorias"`
 		Doubt      string            `json:"conferir,omitempty" jsonschema:"dúvida que ficou em aberto; vazio se não há"`
 		Link       string            `json:"link,omitempty" jsonschema:"endereço completo da peça na loja, com https://"`
 		LinkText   string            `json:"link_texto,omitempty" jsonschema:"nome do produto na loja, sem o preço"`
@@ -93,6 +93,84 @@ type (
 	}
 )
 
+func addPieceTools(s *sdk.Server, cfg Config) {
+	sdk.AddTool(s, &sdk.Tool{
+		Name: "listar_pecas", Title: "Listar peças", Annotations: readOnly,
+		Description: "Lista as peças do closet. Os filtros são opcionais e ignoram acentos e maiúsculas.",
+	}, answering(cfg, listPieces))
+
+	sdk.AddTool(s, &sdk.Tool{
+		Name: "adicionar_peca", Title: "Adicionar peça", Annotations: writes,
+		Description: "Cadastra uma peça nova, com os nomes de listar_categorias. Use depois que a pessoa confirmar a classificação.",
+	}, answering(cfg, addPiece))
+
+	sdk.AddTool(s, &sdk.Tool{
+		Name: "editar_peca", Title: "Editar peça", Annotations: writes,
+		Description: "Altera uma peça. Envie só os campos que mudam; texto ou lista vazia apaga o campo. Tipo, marca, cores, temperaturas e ocasiões precisam estar em listar_categorias.",
+	}, answering(cfg, editPiece))
+
+	sdk.AddTool(s, &sdk.Tool{
+		Name: "remover_peca", Title: "Remover peça", Annotations: removes,
+		Description: "Tira uma peça do closet. Dá para trazer de volta com desfazer.",
+	}, answering(cfg, removePiece))
+
+	sdk.AddTool(s, &sdk.Tool{
+		Name: "historico", Title: "Ver histórico", Annotations: readOnly,
+		Description: "Mostra as últimas mudanças, da mais nova para a mais antiga, com o mudanca_id usado em desfazer.",
+	}, answering(cfg, showHistory))
+
+	sdk.AddTool(s, &sdk.Tool{
+		Name: "desfazer", Title: "Desfazer mudança", Annotations: writes,
+		Description: "Desfaz uma mudança (inclusive uma remoção), se a peça não mudou depois dela.",
+	}, answering(cfg, undoChange))
+}
+
+func listPieces(ctx context.Context, v visit, in listInput) (pieceList, error) {
+	found, err := v.Search(ctx, domain.Filter(in))
+	out := pieceList{Total: len(found), Pieces: []piece{}}
+	for _, p := range found {
+		out.Pieces = append(out.Pieces, piece(p))
+	}
+	return out, err
+}
+
+func addPiece(ctx context.Context, v visit, in addInput) (change, error) {
+	p, err := in.piece()
+	if err != nil {
+		return change{}, err
+	}
+	c, err := v.Add(ctx, v.who, p)
+	return toChange(c), err
+}
+
+func editPiece(ctx context.Context, v visit, in editInput) (change, error) {
+	e, err := in.edit()
+	if err != nil {
+		return change{}, err
+	}
+	c, err := v.Edit(ctx, v.who, in.ID, e)
+	return toChange(c), err
+}
+
+func removePiece(ctx context.Context, v visit, in pieceRef) (change, error) {
+	c, err := v.Remove(ctx, v.who, in.ID)
+	return toChange(c), err
+}
+
+func undoChange(ctx context.Context, v visit, in changeRef) (change, error) {
+	c, err := v.Undo(ctx, v.who, in.ID)
+	return toChange(c), err
+}
+
+func showHistory(ctx context.Context, v visit, in historyInput) (history, error) {
+	changes, err := v.History(ctx, in.ID, in.limit())
+	out := history{Changes: []change{}}
+	for _, c := range changes {
+		out.Changes = append(out.Changes, toChange(c))
+	}
+	return out, err
+}
+
 func toChange(c domain.Change) change {
 	out := change{ID: c.ID, When: c.When.Format(time.RFC3339), Who: c.Who, Action: string(c.Action), After: piece(c.After)}
 	if c.Before != nil {
@@ -100,132 +178,4 @@ func toChange(c domain.Change) change {
 		out.Before = &p
 	}
 	return out
-}
-
-func addPieceTools(s *sdk.Server, cfg Config) {
-	no, yes := false, true
-	readOnly := &sdk.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: &no}
-	writes := &sdk.ToolAnnotations{DestructiveHint: &no, OpenWorldHint: &no}
-	removes := &sdk.ToolAnnotations{DestructiveHint: &yes, OpenWorldHint: &no}
-
-	done := func(c domain.Change, err error) (*sdk.CallToolResult, change, error) {
-		if err != nil {
-			return nil, change{}, publicError(cfg.Logger, err)
-		}
-		return nil, toChange(c), nil
-	}
-	sdk.AddTool(s, &sdk.Tool{
-		Name: "listar_pecas", Title: "Listar peças", Annotations: readOnly,
-		Description: "Lista as peças do closet. Os filtros são opcionais e ignoram acentos e maiúsculas.",
-	}, func(ctx context.Context, req *sdk.CallToolRequest, in listInput) (*sdk.CallToolResult, pieceList, error) {
-		closet, err := cfg.closet(ctx, req)
-		if err != nil {
-			return nil, pieceList{}, err
-		}
-		found, err := closet.Search(ctx, domain.Filter(in))
-		if err != nil {
-			return nil, pieceList{}, publicError(cfg.Logger, err)
-		}
-		out := pieceList{Total: len(found), Pieces: []piece{}}
-		for _, p := range found {
-			out.Pieces = append(out.Pieces, piece(p))
-		}
-		return nil, out, nil
-	})
-
-	sdk.AddTool(s, &sdk.Tool{
-		Name: "adicionar_peca", Title: "Adicionar peça", Annotations: writes,
-		Description: "Cadastra uma peça nova. Use depois que a pessoa confirmar a classificação.",
-	}, func(ctx context.Context, req *sdk.CallToolRequest, in addInput) (*sdk.CallToolResult, change, error) {
-		closet, err := cfg.closet(ctx, req)
-		if err != nil {
-			return nil, change{}, err
-		}
-		p, err := in.piece()
-		if err != nil {
-			return nil, change{}, err
-		}
-		return done(closet.Add(ctx, account(req), p))
-	})
-
-	sdk.AddTool(s, &sdk.Tool{
-		Name: "editar_peca", Title: "Editar peça", Annotations: writes,
-		Description: "Altera uma peça. Envie só os campos que mudam; texto ou lista vazia apaga o campo. Prefira os tipos, cores e marcas que já existem.",
-	}, func(ctx context.Context, req *sdk.CallToolRequest, in editInput) (*sdk.CallToolResult, change, error) {
-		closet, err := cfg.closet(ctx, req)
-		if err != nil {
-			return nil, change{}, err
-		}
-		e, err := in.edit()
-		if err != nil {
-			return nil, change{}, err
-		}
-		return done(closet.Edit(ctx, account(req), in.ID, e))
-	})
-
-	sdk.AddTool(s, &sdk.Tool{
-		Name: "remover_peca", Title: "Remover peça", Annotations: removes,
-		Description: "Tira uma peça do closet. Dá para trazer de volta com desfazer.",
-	}, func(ctx context.Context, req *sdk.CallToolRequest, in pieceRef) (*sdk.CallToolResult, change, error) {
-		closet, err := cfg.closet(ctx, req)
-		if err != nil {
-			return nil, change{}, err
-		}
-		return done(closet.Remove(ctx, account(req), in.ID))
-	})
-
-	sdk.AddTool(s, &sdk.Tool{
-		Name: "historico", Title: "Ver histórico", Annotations: readOnly,
-		Description: "Mostra as últimas mudanças, da mais nova para a mais antiga, com o mudanca_id usado em desfazer.",
-	}, func(ctx context.Context, req *sdk.CallToolRequest, in historyInput) (*sdk.CallToolResult, history, error) {
-		closet, err := cfg.closet(ctx, req)
-		if err != nil {
-			return nil, history{}, err
-		}
-		changes, err := closet.History(ctx, in.ID, in.limit())
-		if err != nil {
-			return nil, history{}, publicError(cfg.Logger, err)
-		}
-		out := history{Changes: []change{}}
-		for _, c := range changes {
-			out.Changes = append(out.Changes, toChange(c))
-		}
-		return nil, out, nil
-	})
-
-	sdk.AddTool(s, &sdk.Tool{
-		Name: "desfazer", Title: "Desfazer mudança", Annotations: writes,
-		Description: "Desfaz uma mudança (inclusive uma remoção), se a peça não mudou depois dela.",
-	}, func(ctx context.Context, req *sdk.CallToolRequest, in changeRef) (*sdk.CallToolResult, change, error) {
-		closet, err := cfg.closet(ctx, req)
-		if err != nil {
-			return nil, change{}, err
-		}
-		return done(closet.Undo(ctx, account(req), in.ID))
-	})
-}
-
-func (cfg Config) closet(ctx context.Context, req *sdk.CallToolRequest) (*domain.Closet, error) {
-	c, err := cfg.Closets.Of(ctx, account(req))
-	if err != nil {
-		return nil, publicError(cfg.Logger, err)
-	}
-	return c, nil
-}
-
-const LocalAccount = "local@localhost"
-
-func account(req *sdk.CallToolRequest) string {
-	if req.Extra != nil && req.Extra.TokenInfo != nil {
-		if email, _ := req.Extra.TokenInfo.Extra["email"].(string); email != "" {
-			return email
-		}
-	}
-	return LocalAccount
-}
-
-var publicErrors = []error{
-	domain.ErrPieceNotFound, domain.ErrNoChange, domain.ErrNoName, domain.ErrBadLink, domain.ErrBadPrice, domain.ErrTooManyNames, domain.ErrTooManyDetails, domain.ErrTooManyPhotos,
-	domain.ErrChangeNotFound, domain.ErrConflict, domain.ErrNoCloset,
-	domain.ErrPhotoUnsupported, domain.ErrPhotoTooLarge, domain.ErrPhotoNotFound,
 }

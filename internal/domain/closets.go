@@ -2,27 +2,31 @@ package domain
 
 import (
 	"context"
-	"errors"
 	"regexp"
-	"slices"
 	"strings"
 )
 
 var (
-	ErrNoCloset  = errors.New("esta conta ainda não tem um closet")
-	ErrBadCloset = errors.New("o endereço do closet só aceita letras minúsculas, números e hífens, e o nome não pode ficar vazio")
-	ErrBadEmail  = errors.New("e-mail inválido")
+	ErrNoCloset  = UserError("esta conta ainda não tem um closet")
+	ErrBadCloset = UserError("o endereço do closet só aceita letras minúsculas, números e hífens, e o nome não pode ficar vazio")
+	ErrBadEmail  = UserError("e-mail inválido")
 )
 
 type Info struct {
-	ID     int64
-	Slug   string
-	Name   string
+	ID   int64
+	Slug string
+	Name string
+}
+
+type Summary struct {
+	Info
 	Pieces int
 }
 
 type Directory interface {
-	Closets(ctx context.Context) ([]Info, error)
+	Categories
+	Closets(ctx context.Context) ([]Summary, error)
+	ClosetAt(ctx context.Context, slug string) (Info, error)
 	ClosetOf(ctx context.Context, email string) (Info, error)
 	CreateCloset(ctx context.Context, slug, name string) error
 	RenameCloset(ctx context.Context, old, slug, name string) error
@@ -32,7 +36,7 @@ type Directory interface {
 }
 
 type Albums interface {
-	Album(closetID int64) (Photos, error)
+	Album(closetID int64) Photos
 }
 
 type Closets struct {
@@ -42,34 +46,26 @@ type Closets struct {
 
 func NewClosets(dir Directory, albums Albums) *Closets { return &Closets{dir, albums} }
 
-func (c *Closets) List(ctx context.Context) ([]Info, error) { return c.dir.Closets(ctx) }
+func (c *Closets) List(ctx context.Context) ([]Summary, error) { return c.dir.Closets(ctx) }
 
 func (c *Closets) Of(ctx context.Context, email string) (*Closet, error) {
 	info, err := c.dir.ClosetOf(ctx, cleanEmail(email))
 	if err != nil {
 		return nil, err
 	}
-	return c.open(info)
+	return c.open(info), nil
 }
 
 func (c *Closets) At(ctx context.Context, slug string) (*Closet, error) {
-	all, err := c.dir.Closets(ctx)
+	info, err := c.dir.ClosetAt(ctx, slug)
 	if err != nil {
 		return nil, err
 	}
-	i := slices.IndexFunc(all, func(i Info) bool { return i.Slug == slug })
-	if i < 0 {
-		return nil, ErrNoCloset
-	}
-	return c.open(all[i])
+	return c.open(info), nil
 }
 
-func (c *Closets) open(info Info) (*Closet, error) {
-	photos, err := c.albums.Album(info.ID)
-	if err != nil {
-		return nil, err
-	}
-	return &Closet{Info: info, pieces: c.dir.Pieces(info.ID), changes: c.dir.Changes(info.ID), photos: photos}, nil
+func (c *Closets) open(info Info) *Closet {
+	return &Closet{Info: info, pieces: c.dir.Pieces(info.ID), changes: c.dir.Changes(info.ID), photos: c.albums.Album(info.ID), categories: c.dir}
 }
 
 func (c *Closets) Create(ctx context.Context, slug, name string) error {

@@ -55,7 +55,7 @@ func (u *Uploads) create(closet *domain.Closet) (uploadLink, error) {
 		}
 	}
 	if len(u.tickets) >= maxPendingUpload {
-		return uploadLink{}, errors.New("muitos links abertos; tente de novo em alguns minutos")
+		return uploadLink{}, domain.UserError("muitos links abertos; tente de novo em alguns minutos")
 	}
 	token, id := rand.Text(), domain.NewPhotoID()
 	u.tickets[token] = ticket{closet: closet, photoID: id, expires: u.now().Add(uploadTTL)}

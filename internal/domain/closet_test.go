@@ -14,6 +14,19 @@ type memory struct {
 	pieces  []Piece
 	changes []Change
 	photos  map[string][]byte
+	names   map[Kind][]string
+}
+
+func (m *memory) CategoryNames(context.Context) (map[Kind][]string, error) { return m.names, nil }
+
+func (m *memory) AddCategory(_ context.Context, kind Kind, name string) error {
+	m.names[kind] = append(m.names[kind], name)
+	return nil
+}
+
+func (m *memory) RemoveUnusedCategory(_ context.Context, kind Kind, name string) error {
+	m.names[kind] = slices.DeleteFunc(m.names[kind], func(n string) bool { return n == name })
+	return nil
 }
 
 func (m *memory) List(_ context.Context, removed bool) (out []Piece, _ error) {
@@ -78,8 +91,11 @@ func (m *memory) Check(id string) error {
 
 func newCloset(t *testing.T) *Closet {
 	t.Helper()
-	m := &memory{photos: map[string][]byte{}}
-	c := &Closet{pieces: m, changes: m, photos: m}
+	m := &memory{photos: map[string][]byte{}, names: map[Kind][]string{
+		Types: {"Blusa"}, Brands: {"X", "Fiveblu"}, Colors: {"Azul", "Preto", "Verde", "Azul-marinho"},
+		Weathers: {"Calor", "Frio", "Meia estação"}, Occasions: {"Home office"},
+	}}
+	c := &Closet{pieces: m, changes: m, photos: m, categories: m}
 	for _, id := range strings.Split("abcdefghijk", "") {
 		if err := c.SavePhoto(id, nil); err != nil {
 			t.Fatal(err)
@@ -170,10 +186,7 @@ func TestLimits(t *testing.T) {
 	}
 }
 
-func TestCategories(t *testing.T) {
-	if got := UniqueNames([]string{"Home office", "Home-Office", "Básico", "basico"}); strings.Join(got, "|") != "Home office|Básico" {
-		t.Errorf("got %q", got)
-	}
+func TestEmptyListClears(t *testing.T) {
 	c := newCloset(t)
 	n := add(t, c, Piece{Name: "Saia", Weathers: []string{"Calor", "Frio"}}).After.ID
 	if ch, err := c.Edit(t.Context(), "ela", n, Edit{Weathers: []string{}}); err != nil || len(ch.After.Weathers) != 0 {
@@ -183,7 +196,7 @@ func TestCategories(t *testing.T) {
 
 func TestDetails(t *testing.T) {
 	c, yes := newCloset(t), true
-	n := add(t, c, Piece{Name: "Bota", Details: map[string]string{"Material": "couro", "Cano": "33 cm", "Vazio": ""}}).After.ID
+	n := add(t, c, Piece{Name: "Bota", Photos: []string{"a"}, Details: map[string]string{"Material": "couro", "Cano": "33 cm", "Vazio": ""}}).After.ID
 	ch, err := c.Edit(t.Context(), "ela", n, Edit{Official: &yes, Details: map[string]string{"MATERIAL": "PU", "cano": "", "Bico": "redondo"}})
 	if err != nil {
 		t.Fatal(err)
@@ -206,6 +219,27 @@ func TestDetails(t *testing.T) {
 	}
 	if back, err := c.Undo(t.Context(), "ela", ch.ID); err != nil || back.After.Official || len(back.After.Details) != 2 {
 		t.Errorf("undo: %+v, %v", back.After, err)
+	}
+}
+
+func TestOfficialIsAboutTheFirstPhoto(t *testing.T) {
+	yes := true
+	for name, tc := range map[string]struct {
+		edit Edit
+		want bool
+	}{
+		"another photo removed": {Edit{RemovePhotos: []string{"b"}}, true},
+		"photo added":           {Edit{AddPhotos: []string{"c"}}, true},
+		"first photo removed":   {Edit{RemovePhotos: []string{"a"}}, false},
+		"no photos left":        {Edit{RemovePhotos: []string{"a", "b"}}, false},
+		"replaced by another":   {Edit{RemovePhotos: []string{"a", "b"}, AddPhotos: []string{"c"}, Official: &yes}, true},
+		"official, no photo":    {Edit{RemovePhotos: []string{"a", "b"}, Official: &yes}, false},
+	} {
+		c := newCloset(t)
+		id := add(t, c, Piece{Name: "Saia", Official: true, Photos: []string{"a", "b"}}).After.ID
+		if ch, err := c.Edit(t.Context(), "ela", id, tc.edit); err != nil || ch.After.Official != tc.want {
+			t.Errorf("%s: official = %v, %v", name, ch.After.Official, err)
+		}
 	}
 }
 

@@ -13,7 +13,6 @@ import (
 	"os"
 	"regexp"
 	"strconv"
-	"strings"
 	"sync"
 
 	"github.com/ggoulart/fashion-agent/internal/domain"
@@ -50,43 +49,19 @@ func Open(dir string) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &Store{root: root}
-	if err := s.adoptLoose(); err != nil {
-		root.Close()
-		return nil, err
-	}
-	return s, nil
+	return &Store{root: root}, nil
 }
 
-func (s *Store) adoptLoose() error {
-	files, err := fs.ReadDir(s.root.FS(), ".")
-	if err != nil {
-		return err
-	}
-	for _, f := range files {
-		id, isPhoto := strings.CutSuffix(f.Name(), ".jpg")
-		if !isPhoto || !validID.MatchString(id) {
-			continue
-		}
-		if err := s.root.MkdirAll("1", 0o750); err != nil {
-			return err
-		}
-		if err := s.root.Rename(f.Name(), "1/"+f.Name()); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-func (s *Store) Album(closetID int64) (domain.Photos, error) {
-	dir := strconv.FormatInt(closetID, 10)
-	return album{s, dir + "/"}, s.root.MkdirAll(dir, 0o750)
+func (s *Store) Album(closetID int64) domain.Photos {
+	return album{s, strconv.FormatInt(closetID, 10)}
 }
 
 type album struct {
 	*Store
 	dir string
 }
+
+func (s album) file(id string) string { return s.dir + "/" + id + ".jpg" }
 
 func (s *Store) Close() error { return s.root.Close() }
 
@@ -102,11 +77,14 @@ func (s album) Save(id string, raw []byte) error {
 	if err != nil {
 		return err
 	}
-	tmp := s.dir + id + ".tmp"
+	if err := s.root.MkdirAll(s.dir, 0o750); err != nil {
+		return err
+	}
+	tmp := s.dir + "/" + id + ".tmp"
 	if err := s.root.WriteFile(tmp, out, 0o640); err != nil {
 		return err
 	}
-	if err := s.root.Rename(tmp, s.dir+id+".jpg"); err != nil {
+	if err := s.root.Rename(tmp, s.file(id)); err != nil {
 		s.root.Remove(tmp)
 		return err
 	}
@@ -117,7 +95,7 @@ func (s album) Load(id string) ([]byte, error) {
 	if !validID.MatchString(id) {
 		return nil, domain.ErrPhotoNotFound
 	}
-	b, err := s.root.ReadFile(s.dir + id + ".jpg")
+	b, err := s.root.ReadFile(s.file(id))
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, domain.ErrPhotoNotFound
 	}
@@ -128,7 +106,7 @@ func (s album) Check(id string) error {
 	if !validID.MatchString(id) {
 		return domain.ErrPhotoNotFound
 	}
-	_, err := s.root.Stat(s.dir + id + ".jpg")
+	_, err := s.root.Stat(s.file(id))
 	if errors.Is(err, fs.ErrNotExist) {
 		return domain.ErrPhotoNotFound
 	}

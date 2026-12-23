@@ -1,7 +1,6 @@
 package domain
 
 import (
-	"errors"
 	"fmt"
 	"maps"
 	"net/url"
@@ -18,14 +17,14 @@ const (
 )
 
 var (
-	ErrPieceNotFound  = errors.New("peça não encontrada")
-	ErrNoChange       = errors.New("nada mudou: a peça já está assim")
-	ErrNoName         = errors.New("a peça precisa de um nome")
-	ErrTooManyNames   = fmt.Errorf("o limite é %d cores, temperaturas ou ocasiões por peça", maxNames)
-	ErrTooManyDetails = fmt.Errorf("o limite é %d detalhes por peça", maxDetails)
-	ErrBadLink        = fmt.Errorf("o link precisa ser um endereço completo, começando com https:// ou http://, de até %d caracteres", maxLink)
-	ErrBadPrice       = errors.New("o preço precisa ser em centavos de euro, de 0 a 10000000 (€100.000,00)")
-	ErrTooManyPhotos  = fmt.Errorf("o limite é %d fotos por peça", maxPhotos)
+	ErrPieceNotFound  = UserError("peça não encontrada")
+	ErrNoChange       = UserError("nada mudou: a peça já está assim")
+	ErrNoName         = UserError("a peça precisa de um nome")
+	ErrTooManyNames   = UserError(fmt.Sprintf("o limite é %d cores, temperaturas ou ocasiões por peça", maxNames))
+	ErrTooManyDetails = UserError(fmt.Sprintf("o limite é %d detalhes por peça", maxDetails))
+	ErrBadLink        = UserError(fmt.Sprintf("o link precisa ser um endereço completo, começando com https:// ou http://, de até %d caracteres", maxLink))
+	ErrBadPrice       = UserError("o preço precisa ser em centavos de euro, de 0 a 10000000 (€100.000,00)")
+	ErrTooManyPhotos  = UserError(fmt.Sprintf("o limite é %d fotos por peça", maxPhotos))
 )
 
 type Piece struct {
@@ -82,7 +81,11 @@ func (p Piece) with(e Edit) Piece {
 	}
 	p.Details = mergeDetails(p.Details, e.Details)
 	kept := slices.DeleteFunc(slices.Clone(p.Photos), func(id string) bool { return slices.Contains(e.RemovePhotos, id) })
-	p.Photos = append(kept, e.AddPhotos...)
+	photos := append(kept, e.AddPhotos...)
+	if e.Official == nil && !slices.Equal(first(p.Photos), first(photos)) {
+		p.Official = false
+	}
+	p.Photos = photos
 	return p
 }
 
@@ -106,9 +109,10 @@ func mergeDetails(now, changes map[string]string) map[string]string {
 }
 
 func (p Piece) validated() (Piece, error) {
-	p.Colors, p.Weathers, p.Occasions = UniqueNames(p.Colors), UniqueNames(p.Weathers), UniqueNames(p.Occasions)
+	p.Colors, p.Weathers, p.Occasions = unique(p.Colors), unique(p.Weathers), unique(p.Occasions)
 	p.Details = mergeDetails(nil, p.Details)
-	p.Photos = uniquePhotos(p.Photos)
+	p.Photos = unique(p.Photos)
+	p.Official = p.Official && len(p.Photos) > 0
 	if p.Link == "" {
 		p.LinkText = ""
 	}
@@ -129,12 +133,14 @@ func (p Piece) validated() (Piece, error) {
 	return p, nil
 }
 
-func uniquePhotos(ids []string) []string {
+func first(photos []string) []string { return photos[:min(1, len(photos))] }
+
+func unique(values []string) []string {
 	out, seen := []string{}, map[string]bool{}
-	for _, id := range ids {
-		if !seen[id] {
-			seen[id] = true
-			out = append(out, id)
+	for _, v := range values {
+		if !seen[v] {
+			seen[v] = true
+			out = append(out, v)
 		}
 	}
 	return out

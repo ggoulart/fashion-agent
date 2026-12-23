@@ -168,7 +168,7 @@ func newClosetPage(name string, all []domain.Piece, q url.Values) closetPage {
 	return page
 }
 
-func newMenu(all []domain.Info, current int64) []menuItem {
+func newMenu(all []domain.Summary, current int64) []menuItem {
 	if len(all) < 2 {
 		return nil
 	}

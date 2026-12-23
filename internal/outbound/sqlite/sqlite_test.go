@@ -1,10 +1,11 @@
 package sqlite
 
 import (
-	"database/sql"
 	"errors"
+	"fmt"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -35,8 +36,23 @@ func create(t *testing.T, s closet, p domain.Piece) domain.Change {
 	if p.Details == nil {
 		p.Details = map[string]string{}
 	}
-	if p.Photos == nil {
-		p.Photos = []string{}
+	for _, list := range []*[]string{&p.Colors, &p.Weathers, &p.Occasions, &p.Photos} {
+		if *list == nil {
+			*list = []string{}
+		}
+	}
+	known, err := s.CategoryNames(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for kind, names := range map[domain.Kind][]string{domain.Types: {p.Type}, domain.Brands: {p.Brand}, domain.Colors: p.Colors, domain.Weathers: p.Weathers, domain.Occasions: p.Occasions} {
+		for _, name := range names {
+			if name != "" && !slices.Contains(known[kind], name) {
+				if err := s.AddCategory(t.Context(), kind, name); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
 	}
 	c, err := s.Create(t.Context(), domain.Change{When: time.Unix(1e9, 0).UTC(), Who: "ela", Action: domain.Added, After: p})
 	if err != nil {
@@ -113,158 +129,64 @@ func TestRefusedUpdateChangesNothing(t *testing.T) {
 	}
 }
 
-func TestTextColumnsBecomeCategories(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "closet.db")
-	raw, err := sql.Open("sqlite", path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	raw.SetMaxOpenConns(1)
-	tx, err := raw.Begin()
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, m := range migrations[:2] {
-		if err := m(t.Context(), tx); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if _, err := tx.Exec(`
-		INSERT INTO pieces VALUES (7,'Saia','saia','Preto e branco','Calor, meia estação','Fashion, dia a dia','Zara','d','["y","x"]',0,'https://a.example','A');
-		INSERT INTO pieces VALUES (9,'Meia','','','','','','','[]',1,'','');
-		INSERT INTO changes VALUES (1,7,'2026-12-22T00:00:00Z','ela','adicionou',NULL,
-			'{"n":7,"name":"Saia","type":"saia","color":"Preto","weather":"","occasion":"dia a dia","brand":"ZARA","doubt":"","photos":[],"removed":false}');
-		INSERT INTO changes VALUES (2,7,'2026-12-22T00:00:01Z','ela','editou',
-			'{"n":7,"name":"Saia","type":"saia","color":"Preto","weather":"","occasion":"dia a dia","brand":"ZARA","doubt":"","photos":[],"removed":false}',
-			'{"n":7,"name":"Saia","type":"saia","color":"Preto e branco","weather":"Calor, meia estação","occasion":"Fashion, dia a dia","brand":"Zara","doubt":"d","link":"https://a.example","link_text":"A","photos":["y","x"],"removed":false}');
-		PRAGMA user_version = 2;`); err != nil {
-		t.Fatal(err)
-	}
-	if err := tx.Commit(); err != nil {
-		t.Fatal(err)
-	}
-	raw.Close()
-
-	first := domain.Piece{ID: 7, Name: "Saia", Type: "saia", Colors: []string{"Preto"}, Weathers: []string{},
-		Occasions: []string{"Dia a dia"}, Brand: "Zara", Details: map[string]string{}, Photos: []string{}}
-	now := domain.Piece{ID: 7, Name: "Saia", Type: "saia", Colors: []string{"Preto", "Branco"}, Weathers: []string{"Calor", "Meia estação"},
-		Occasions: []string{"Fashion", "Dia a dia"}, Brand: "Zara", Doubt: "d", Link: "https://a.example", LinkText: "A", Details: map[string]string{}, Photos: []string{"y", "x"}}
-	for range 2 {
-		s := open(t, path)
-		if ps, err := s.List(t.Context(), false); err != nil || !reflect.DeepEqual(ps, []domain.Piece{now}) {
-			t.Fatalf("pieces = %+v, %v", ps, err)
-		}
-		if ps, err := s.List(t.Context(), true); err != nil || len(ps) != 1 || ps[0].ID != 9 {
-			t.Fatalf("removed pieces = %+v, %v", ps, err)
-		}
-		c, err := s.Changes(s.id).Find(t.Context(), 2)
-		if err != nil || !reflect.DeepEqual(c.After, now) || !reflect.DeepEqual(*c.Before, first) {
-			t.Fatalf("change = %+v, %v", c, err)
-		}
-		s.Close()
-	}
-	s := open(t, path)
-	if n := create(t, s, domain.Piece{Name: "Nova"}).After.ID; n != 10 {
-		t.Errorf("next piece is %d, want 10", n)
-	}
-}
-
-func TestPriceLeavesTheLinkText(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "closet.db")
-	raw, err := sql.Open("sqlite", path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	raw.SetMaxOpenConns(1)
-	tx, err := raw.Begin()
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, m := range migrations[:4] {
-		if err := m(t.Context(), tx); err != nil {
-			t.Fatal(err)
-		}
-	}
-	want := map[string]domain.Piece{
-		"Top na Loja · €22,99":             {LinkText: "Top na Loja", PriceCents: 2299},
-		"Vestido · €43 (antes €72)":        {LinkText: "Vestido", PriceCents: 4300},
-		"A · B · €31,05 (preço cheio €42)": {LinkText: "A · B", PriceCents: 3105},
-		"Loja":              {LinkText: "Loja"},
-		"Loja · €20 ou €30": {LinkText: "Loja · €20 ou €30"},
-		"":                  {},
-	}
-	for text := range want {
-		if _, err := tx.Exec("INSERT INTO pieces (name, doubt, removed, link_text) VALUES (?1, '', 0, ?1)", text); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := tx.Exec(`INSERT INTO changes (n, at, who, action, before, after) VALUES (last_insert_rowid(), '2026-12-22T00:00:00Z', 'ela', 'editou',
-			json_object('n', last_insert_rowid(), 'name', ?1),
-			json_object('n', last_insert_rowid(), 'name', ?1, 'colors', json('[]'), 'weathers', json('[]'), 'occasions', json('[]'), 'photos', json('[]'), 'link_text', ?1))`, text); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if _, err := tx.Exec("PRAGMA user_version = 4"); err != nil {
-		t.Fatal(err)
-	}
-	if err := errors.Join(tx.Commit(), raw.Close()); err != nil {
-		t.Fatal(err)
-	}
-
-	s := open(t, path)
-	pieces, err := s.List(t.Context(), false)
-	if err != nil || len(pieces) != len(want) {
-		t.Fatalf("%d pieces, %v", len(pieces), err)
-	}
-	for _, p := range pieces {
-		if w := want[p.Name]; p.LinkText != w.LinkText || p.PriceCents != w.PriceCents {
-			t.Errorf("%q became %q, %d", p.Name, p.LinkText, p.PriceCents)
-		}
-		if h, err := s.Changes(s.id).Latest(t.Context(), p.ID, 1); err != nil || !reflect.DeepEqual(h[0].After, p) || h[0].Before.PriceCents != 0 {
-			t.Errorf("history of %q = %+v, %v", p.Name, h, err)
-		}
-	}
-	var unknown int
-	if err := s.db.QueryRow("SELECT count(*) FROM pieces WHERE price_cents IS NULL").Scan(&unknown); err != nil || unknown != 3 {
-		t.Errorf("%d pieces without a price, want 3 (%v)", unknown, err)
-	}
-	var old int
-	if err := s.db.QueryRow(`SELECT (SELECT count(*) FROM changes WHERE before ->> 'n' IS NOT NULL OR after ->> 'n' IS NOT NULL)
-		+ (SELECT count(*) FROM pragma_foreign_key_check)
-		+ (SELECT count(*) FROM pragma_table_list t JOIN pragma_table_info(t.name) c WHERE t.schema = 'main' AND c.name = 'n')`).Scan(&old); err != nil || old != 0 {
-		t.Errorf("%d places still use n or point nowhere (%v)", old, err)
-	}
-}
-
-func TestCategoriesKeepOneSpelling(t *testing.T) {
-	s := open(t, filepath.Join(t.TempDir(), "closet.db"))
-	create(t, s, domain.Piece{Name: "Saia", Type: "Saia", Colors: []string{"Preto"}, Brand: "Adidas"})
-	got := create(t, s, domain.Piece{Name: "Outra", Type: "SAIA", Colors: []string{"branco", "preto"}, Brand: "adidas"}).After
-	if got.Type != "Saia" || got.Brand != "Adidas" || !reflect.DeepEqual(got.Colors, []string{"branco", "Preto"}) {
-		t.Errorf("stored %+v", got)
-	}
-	_, err := s.Update(t.Context(), got.ID, func(p domain.Piece) (domain.Change, error) {
-		after := p
-		after.Brand = "ADIDAS"
-		return domain.Change{Action: domain.Edited, Before: &p, After: after}, nil
-	})
-	if !errors.Is(err, domain.ErrNoChange) {
-		t.Errorf("another spelling of the same brand: %v", err)
-	}
-	if h, _ := s.Changes(s.id).Latest(t.Context(), 0, 10); len(h) != 2 {
-		t.Errorf("history has %d entries", len(h))
-	}
-}
-
-func TestNewerDatabaseIsRefused(t *testing.T) {
+func TestCategories(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "closet.db")
 	s := open(t, path)
-	if _, err := s.db.Exec("PRAGMA user_version = 99"); err != nil {
+	if err := errors.Join(s.AddCategory(t.Context(), domain.Colors, "Preto"), s.AddCategory(t.Context(), domain.Colors, "Ébano")); err != nil {
 		t.Fatal(err)
+	}
+	if err := s.AddCategory(t.Context(), domain.Colors, "Preto"); err == nil {
+		t.Error("the same color twice")
 	}
 	s.Close()
-	if s, err := Open(path); err == nil {
+	s = open(t, path)
+	all, err := s.CategoryNames(t.Context())
+	if err != nil || !reflect.DeepEqual(all[domain.Colors], []string{"Ébano", "Preto"}) || len(all[domain.Weathers]) != 4 || len(all[domain.Types]) != 0 {
+		t.Errorf("categories = %v, %v", all, err)
+	}
+	if _, err := s.Create(t.Context(), domain.Change{After: domain.Piece{Name: "x", Colors: []string{"Roxo"}}}); err == nil {
+		t.Error("stored a piece with an unknown color")
+	}
+	if ps, _ := s.List(t.Context(), false); len(ps) != 0 {
+		t.Error("the refused piece was stored")
+	}
+}
+
+func TestOnlyUnusedCategoriesAreRemoved(t *testing.T) {
+	s, ctx := open(t, filepath.Join(t.TempDir(), "closet.db")), t.Context()
+	used := map[domain.Kind]string{domain.Types: "Saia", domain.Brands: "Zara", domain.Colors: "Preto", domain.Weathers: "Calor", domain.Occasions: "Formal"}
+	create(t, s, domain.Piece{Name: "Saia", Type: "Saia", Brand: "Zara", Colors: []string{"Preto"}, Weathers: []string{"Calor"}, Occasions: []string{"Formal"}, Removed: true})
+	for kind, name := range used {
+		if err := s.RemoveUnusedCategory(ctx, kind, name); !errors.Is(err, domain.ErrCategoryInUse) {
+			t.Errorf("%s in use: %v", kind, err)
+		}
+		if err := errors.Join(s.AddCategory(ctx, kind, "Engano"), s.RemoveUnusedCategory(ctx, kind, "Engano")); err != nil {
+			t.Errorf("%s not in use: %v", kind, err)
+		}
+	}
+	all, err := s.CategoryNames(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for kind, names := range all {
+		if !slices.Contains(names, used[kind]) || slices.Contains(names, "Engano") {
+			t.Errorf("%s = %v", kind, names)
+		}
+	}
+}
+
+func TestOtherSchemaVersionsAreRefused(t *testing.T) {
+	for _, version := range []int{schemaVersion - 1, schemaVersion + 1} {
+		path := filepath.Join(t.TempDir(), "closet.db")
+		s := open(t, path)
+		if _, err := s.db.Exec(fmt.Sprintf("PRAGMA user_version = %d", version)); err != nil {
+			t.Fatal(err)
+		}
 		s.Close()
-		t.Error("opened a database from a newer version")
+		if s, err := Open(path); err == nil {
+			s.Close()
+			t.Errorf("opened a database with schema version %d", version)
+		}
 	}
 }
 

@@ -11,15 +11,24 @@ import (
 
 var _ domain.Directory = (*Store)(nil)
 
-const selectInfo = `SELECT c.id, c.slug, c.name, (SELECT count(*) FROM pieces p WHERE p.closet_id = c.id AND NOT p.removed) FROM closets c`
+func (s *Store) Closets(ctx context.Context) ([]domain.Summary, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT id, slug, name,
+		(SELECT count(*) FROM pieces p WHERE p.closet_id = c.id AND NOT p.removed) FROM closets c ORDER BY id`)
+	return collect(rows, err, func(r scanner) (c domain.Summary, err error) {
+		return c, r.Scan(&c.ID, &c.Slug, &c.Name, &c.Pieces)
+	})
+}
 
-func (s *Store) Closets(ctx context.Context) ([]domain.Info, error) {
-	rows, err := s.db.QueryContext(ctx, selectInfo+" ORDER BY c.id")
-	return collect(rows, err, scanInfo)
+func (s *Store) ClosetAt(ctx context.Context, slug string) (domain.Info, error) {
+	return s.findCloset(ctx, "SELECT id, slug, name FROM closets WHERE slug = ?", slug)
 }
 
 func (s *Store) ClosetOf(ctx context.Context, email string) (domain.Info, error) {
-	i, err := scanInfo(s.db.QueryRowContext(ctx, selectInfo+" JOIN users u ON u.closet_id = c.id WHERE u.email = ?", email))
+	return s.findCloset(ctx, "SELECT c.id, c.slug, c.name FROM closets c JOIN users u ON u.closet_id = c.id WHERE u.email = ?", email)
+}
+
+func (s *Store) findCloset(ctx context.Context, query, arg string) (i domain.Info, err error) {
+	err = s.db.QueryRowContext(ctx, query, arg).Scan(&i.ID, &i.Slug, &i.Name)
 	if errors.Is(err, sql.ErrNoRows) {
 		return i, domain.ErrNoCloset
 	}
@@ -48,8 +57,4 @@ func found(r sql.Result, err error) error {
 		return errors.Join(err, fmt.Errorf("no closet at that address"))
 	}
 	return nil
-}
-
-func scanInfo(r scanner) (i domain.Info, err error) {
-	return i, r.Scan(&i.ID, &i.Slug, &i.Name, &i.Pieces)
 }

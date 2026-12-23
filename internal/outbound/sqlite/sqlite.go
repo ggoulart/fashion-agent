@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"net/url"
 	"path/filepath"
-	"reflect"
 
 	"github.com/ggoulart/fashion-agent/internal/domain"
 	_ "modernc.org/sqlite" // pure Go, so the image needs no C library
@@ -43,7 +42,7 @@ func Open(path string) (*Store, error) {
 	}
 	db.SetMaxOpenConns(1)
 	s := &Store{db: db}
-	if err := s.migrate(); err != nil {
+	if err := s.prepareSchema(context.Background()); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("open database: %w", err)
 	}
@@ -70,7 +69,7 @@ func (s closet) List(ctx context.Context, removed bool) ([]domain.Piece, error) 
 
 func (s closet) Create(ctx context.Context, c domain.Change) (domain.Change, error) {
 	err := s.tx(ctx, func(tx *sql.Tx) error {
-		r, err := resolve(ctx, tx, &c.After)
+		r, err := resolve(ctx, tx, c.After)
 		if err != nil {
 			return err
 		}
@@ -88,7 +87,7 @@ func (s closet) Create(ctx context.Context, c domain.Change) (domain.Change, err
 		if err != nil {
 			return err
 		}
-		if err := errors.Join(saveLists(ctx, tx, "piece_id", id, r, p.Photos), saveDetails(ctx, tx, id, p.Details)); err != nil {
+		if err := errors.Join(saveLists(ctx, tx, id, r, p.Photos), saveDetails(ctx, tx, id, p.Details)); err != nil {
 			return err
 		}
 		return record(ctx, tx, id, &c)
@@ -111,12 +110,9 @@ func (s closet) Update(ctx context.Context, number int64, decide func(domain.Pie
 		if err := tx.QueryRowContext(ctx, "SELECT id FROM pieces WHERE closet_id = ? AND number = ?", s.id, number).Scan(&id); err != nil {
 			return err
 		}
-		r, err := resolve(ctx, tx, &c.After)
+		r, err := resolve(ctx, tx, c.After)
 		if err != nil {
 			return err
-		}
-		if reflect.DeepEqual(now, c.After) {
-			return domain.ErrNoChange
 		}
 		p := c.After
 		if _, err := tx.ExecContext(ctx, `UPDATE pieces SET name=?, type_id=?, brand_id=?,
@@ -124,7 +120,7 @@ func (s closet) Update(ctx context.Context, number int64, decide func(domain.Pie
 			p.Name, r.typeID, r.brandID, p.Doubt, p.Link, p.LinkText, p.PriceCents, p.Official, p.Removed, id); err != nil {
 			return err
 		}
-		if err := errors.Join(saveLists(ctx, tx, "piece_id", id, r, p.Photos), saveDetails(ctx, tx, id, p.Details)); err != nil {
+		if err := errors.Join(saveLists(ctx, tx, id, r, p.Photos), saveDetails(ctx, tx, id, p.Details)); err != nil {
 			return err
 		}
 		return record(ctx, tx, id, &c)

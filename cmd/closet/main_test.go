@@ -96,6 +96,13 @@ func start(t *testing.T, cfg config) *httptest.Server {
 			t.Fatal(err)
 		}
 	}
+	for kind, names := range map[domain.Kind][]string{domain.Types: {"Blusa", "Saia", "Bota"}, domain.Brands: {"Zara", "Hering"}, domain.Colors: {"Azul", "Branco", "Verde"}} {
+		for _, name := range names {
+			if err := pieces.AddCategory(t.Context(), kind, name); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
 	h, err := newMux(t.Context(), cfg, closets, slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatal(err)
@@ -259,13 +266,13 @@ func TestPieceTools(t *testing.T) {
 		t.Errorf("a new closet has %v pieces", got)
 	}
 	id := field(t, call(t, s, "salvar_foto", map[string]any{"imagem_base64": base64.StdEncoding.EncodeToString(photo(t))}), "foto_id")
-	added := ok("adicionar_peca", map[string]any{"peca": "Tricô", "tipo": "Blusa", "cores": []string{"azul", "Branco"}, "marca": "Zara", "fotos": []string{id},
+	added := ok("adicionar_peca", map[string]any{"peca": "Tricô", "tipo": "Blusa", "cores": []string{"Azul", "Branco"}, "marca": "Zara", "fotos": []string{id},
 		"link": "https://loja.example/x", "link_texto": "Loja", "preco_centavos": 2299, "detalhes": map[string]any{"Material": "lã"}, "foto_oficial": true})
 	n := added["depois"].(map[string]any)["id"]
 	if added["quem"] != "ela@example.com" {
 		t.Errorf("author = %v", added["quem"])
 	}
-	edited := ok("editar_peca", map[string]any{"id": n, "cores": []string{"verde"}, "marca": "Hering", "link_texto": "Saia Loja", "preco_centavos": 4300})
+	edited := ok("editar_peca", map[string]any{"id": n, "cores": []string{"Verde"}, "marca": "Hering", "link_texto": "Saia Loja", "preco_centavos": 4300})
 	if p := edited["depois"].(map[string]any); fmt.Sprint(p["cores"]) != "[Verde]" || p["marca"] != "Hering" || fmt.Sprint(p["detalhes"], p["foto_oficial"]) != "map[Material:lã] true" || p["tipo"] != "Blusa" || len(p["fotos"].([]any)) != 1 ||
 		p["link"] != "https://loja.example/x" || p["link_texto"] != "Saia Loja" || fmt.Sprint(p["preco_centavos"]) != "4300" {
 		t.Errorf("after edit: %v", p)
@@ -325,6 +332,21 @@ func TestEachUserOnlyReachesTheirCloset(t *testing.T) {
 	}
 	saia := result(hers, "adicionar_peca", map[string]any{"peca": "Saia", "tipo": "Saia", "fotos": []string{photoID, field(t, link, "foto_id")}})
 	second := result(hers, "adicionar_peca", map[string]any{"peca": "Bota", "tipo": "Bota"})
+	if r := call(t, his, "adicionar_peca", map[string]any{"peca": "Terno", "tipo": "Terno"}); !r.IsError || !strings.Contains(r.Content[0].(*sdk.TextContent).Text, "Blusa, Bota, Saia") {
+		t.Errorf("unknown type: %+v", r)
+	}
+	result(his, "criar_categoria", map[string]any{"categoria": "tipo", "nome": " terno"})
+	if all := result(hers, "listar_categorias", nil); fmt.Sprint(all["tipos"]) != "[Blusa Bota Saia Terno]" || len(all["temperaturas"].([]any)) != 4 || fmt.Sprint(all["ocasioes"]) != "[]" {
+		t.Errorf("categories = %v", all)
+	}
+	if !call(t, his, "remover_categoria", map[string]any{"categoria": "tipo", "nome": "Saia"}).IsError {
+		t.Error("removed a type that her piece uses")
+	}
+	result(his, "criar_categoria", map[string]any{"categoria": "ocasiao", "nome": "engano"})
+	result(his, "remover_categoria", map[string]any{"categoria": "ocasiao", "nome": "Engano"})
+	if all := result(his, "listar_categorias", nil); fmt.Sprint(all["ocasioes"]) != "[]" {
+		t.Errorf("occasions = %v", all["ocasioes"])
+	}
 	terno := result(his, "adicionar_peca", map[string]any{"peca": "Terno", "tipo": "Terno"})
 	if id := fmt.Sprint(terno["depois"].(map[string]any)["id"]); id != "1" {
 		t.Errorf("his first piece is number %s", id)
@@ -335,7 +357,7 @@ func TestEachUserOnlyReachesTheirCloset(t *testing.T) {
 		"remover_peca":   {"id": 2},
 		"desfazer":       {"mudanca_id": second["mudanca_id"]},
 		"ver_foto":       {"foto_id": photoID},
-		"adicionar_peca": {"peca": "X", "tipo": "X", "fotos": []string{photoID}},
+		"adicionar_peca": {"peca": "X", "tipo": "Saia", "fotos": []string{photoID}},
 	} {
 		if !call(t, his, name, args).IsError {
 			t.Errorf("he reached her closet with %s %v", name, args)
@@ -356,7 +378,7 @@ func TestEachUserOnlyReachesTheirCloset(t *testing.T) {
 	}
 
 	for name, args := range map[string]map[string]any{
-		"ping": nil, "listar_pecas": nil, "historico": nil, "criar_link_upload": nil, "salvar_foto": pic, "ver_foto": {"foto_id": photoID},
+		"ping": nil, "listar_categorias": nil, "criar_categoria": {"categoria": "cor", "nome": "Roxo"}, "remover_categoria": {"categoria": "cor", "nome": "Verde"}, "listar_pecas": nil, "historico": nil, "criar_link_upload": nil, "salvar_foto": pic, "ver_foto": {"foto_id": photoID},
 		"adicionar_peca": {"peca": "X", "tipo": "X"}, "editar_peca": {"id": 1, "peca": "X"}, "remover_peca": {"id": 1}, "desfazer": {"mudanca_id": 1},
 	} {
 		if r := call(t, stranger, name, args); !r.IsError || !strings.Contains(r.Content[0].(*sdk.TextContent).Text, domain.ErrNoCloset.Error()) {

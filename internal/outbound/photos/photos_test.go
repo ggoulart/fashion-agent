@@ -9,8 +9,6 @@ import (
 	"image/color"
 	"image/jpeg"
 	"image/png"
-	"os"
-	"path/filepath"
 	"testing"
 
 	"github.com/ggoulart/fashion-agent/internal/domain"
@@ -53,48 +51,27 @@ func open(t *testing.T) domain.Photos {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { s.Close() })
-	return openAlbum(t, s, 1)
-}
-
-func openAlbum(t *testing.T, s *Store, closetID int64) domain.Photos {
-	t.Helper()
-	a, err := s.Album(closetID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return a
+	return s.Album(1)
 }
 
 func TestAlbumsDontMix(t *testing.T) {
-	dir, old, id := t.TempDir(), domain.NewPhotoID(), domain.NewPhotoID()
-	for name, content := range map[string]string{old + ".jpg": "old", "notes.jpg": "x"} {
-		if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o600); err != nil {
-			t.Fatal(err)
-		}
+	s, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
 	}
-	for range 2 {
-		s, err := Open(dir)
-		if err != nil {
-			t.Fatal(err)
-		}
-		one, two := openAlbum(t, s, 1), openAlbum(t, s, 2)
-		if b, err := one.Load(old); err != nil || string(b) != "old" {
-			t.Errorf("the first closet lost its photo: %q, %v", b, err)
-		}
-		if err := two.Save(id, jpegWithExif(t, leftRed(20, 10), 1)); err != nil {
-			t.Fatal(err)
-		}
-		if err := two.Check(id); err != nil {
-			t.Error(err)
-		}
-		_, err1 := one.Load(id)
-		if err2, err3 := one.Check(id), two.Check(old); !errors.Is(err1, domain.ErrPhotoNotFound) || !errors.Is(err2, domain.ErrPhotoNotFound) || !errors.Is(err3, domain.ErrPhotoNotFound) {
-			t.Errorf("reached the other closet's photo: %v, %v, %v", err1, err2, err3)
-		}
-		s.Close()
+	defer s.Close()
+	one, two, id := s.Album(1), s.Album(2), domain.NewPhotoID()
+	if err := two.Save(id, jpegWithExif(t, leftRed(20, 10), 1)); err != nil {
+		t.Fatal(err)
 	}
-	if _, err := os.Stat(filepath.Join(dir, "notes.jpg")); err != nil {
+	if err := two.Check(id); err != nil {
 		t.Error(err)
+	}
+	if _, err := one.Load(id); !errors.Is(err, domain.ErrPhotoNotFound) {
+		t.Errorf("loaded the other closet's photo: %v", err)
+	}
+	if err := one.Check(id); !errors.Is(err, domain.ErrPhotoNotFound) {
+		t.Errorf("found the other closet's photo: %v", err)
 	}
 }
 

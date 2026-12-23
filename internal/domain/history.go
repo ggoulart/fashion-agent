@@ -2,14 +2,13 @@ package domain
 
 import (
 	"context"
-	"errors"
 	"reflect"
 	"time"
 )
 
 var (
-	ErrChangeNotFound = errors.New("mudança não encontrada")
-	ErrConflict       = errors.New("essa mudança já foi desfeita ou a peça mudou depois dela: veja o histórico e desfaça primeiro a mais recente")
+	ErrChangeNotFound = UserError("mudança não encontrada")
+	ErrConflict       = UserError("essa mudança já foi desfeita ou a peça mudou depois dela: veja o histórico e desfaça primeiro a mais recente")
 )
 
 type Action string
@@ -44,9 +43,16 @@ func (c *Closet) Undo(ctx context.Context, who string, changeID int64) (Change, 
 	if err != nil {
 		return Change{}, err
 	}
+	known, err := c.categories.CategoryNames(ctx)
+	if err != nil {
+		return Change{}, err
+	}
 	return c.pieces.Update(ctx, old.After.ID, func(now Piece) (Change, error) {
 		back, err := old.revert(now)
-		return change(who, Undid, &now, back), err
+		if err != nil {
+			return Change{}, err
+		}
+		return change(who, Undid, &now, back), back.checkCategories(known)
 	})
 }
 

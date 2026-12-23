@@ -3,6 +3,8 @@ package sqlite
 import (
 	"context"
 	"database/sql"
+	"fmt"
+	"slices"
 
 	"github.com/ggoulart/fashion-agent/internal/domain"
 )
@@ -12,63 +14,77 @@ type refs struct {
 	colors, weathers, occasions []int64
 }
 
-func resolve(ctx context.Context, tx *sql.Tx, p *domain.Piece) (r refs, err error) {
-	for _, f := range []struct {
-		table string
-		name  *string
-		id    *any
-	}{{"types", &p.Type, &r.typeID}, {"brands", &p.Brand, &r.brandID}} {
-		if *f.name == "" {
-			continue
+var tables = map[domain.Kind]string{
+	domain.Types: "types", domain.Brands: "brands", domain.Colors: "colors", domain.Weathers: "weathers", domain.Occasions: "occasions",
+}
+
+var uses = map[domain.Kind]string{
+	domain.Types:     "SELECT 1 FROM pieces WHERE type_id = c.id",
+	domain.Brands:    "SELECT 1 FROM pieces WHERE brand_id = c.id",
+	domain.Colors:    "SELECT 1 FROM piece_colors WHERE color_id = c.id",
+	domain.Weathers:  "SELECT 1 FROM piece_weathers WHERE weather_id = c.id",
+	domain.Occasions: "SELECT 1 FROM piece_occasions WHERE occasion_id = c.id",
+}
+
+func (s *Store) CategoryNames(ctx context.Context) (map[domain.Kind][]string, error) {
+	out := map[domain.Kind][]string{}
+	for kind, table := range tables {
+		rows, err := s.db.QueryContext(ctx, "SELECT name FROM "+table)
+		names, err := collect(rows, err, func(r scanner) (name string, err error) { return name, r.Scan(&name) })
+		if err != nil {
+			return nil, err
 		}
-		if *f.id, *f.name, err = category(ctx, tx, f.table, *f.name); err != nil {
-			return r, err
-		}
+		slices.SortFunc(names, domain.CompareNames)
+		out[kind] = names
 	}
-	for _, f := range []struct {
-		table string
-		names *[]string
-		ids   *[]int64
-	}{{"colors", &p.Colors, &r.colors}, {"weathers", &p.Weathers, &r.weathers}, {"occasions", &p.Occasions, &r.occasions}} {
-		names := make([]string, len(*f.names)) // a new one: the caller may still hold the old
-		for i, name := range *f.names {
-			id, name, err := category(ctx, tx, f.table, name)
+	return out, nil
+}
+
+func (s *Store) AddCategory(ctx context.Context, kind domain.Kind, name string) error {
+	_, err := s.db.ExecContext(ctx, "INSERT INTO "+tables[kind]+" (name) VALUES (?)", name)
+	return err
+}
+
+func (s *Store) RemoveUnusedCategory(ctx context.Context, kind domain.Kind, name string) error {
+	r, err := s.db.ExecContext(ctx, "DELETE FROM "+tables[kind]+" AS c WHERE name = ? AND NOT EXISTS ("+uses[kind]+")", name)
+	if err != nil {
+		return err
+	}
+	if n, err := r.RowsAffected(); err != nil || n > 0 {
+		return err
+	}
+	return domain.ErrCategoryInUse
+}
+
+func resolve(ctx context.Context, tx *sql.Tx, p domain.Piece) (r refs, err error) {
+	find := func(kind domain.Kind, name string) (id int64) {
+		if err == nil {
+			err = tx.QueryRowContext(ctx, "SELECT id FROM "+tables[kind]+" WHERE name = ?", name).Scan(&id)
 			if err != nil {
-				return r, err
+				err = fmt.Errorf("%s %q: %w", kind, name, err)
 			}
-			names[i], *f.ids = name, append(*f.ids, id)
 		}
-		*f.names = names
+		return id
 	}
-	return r, nil
+	if p.Type != "" {
+		r.typeID = find(domain.Types, p.Type)
+	}
+	if p.Brand != "" {
+		r.brandID = find(domain.Brands, p.Brand)
+	}
+	for _, name := range p.Colors {
+		r.colors = append(r.colors, find(domain.Colors, name))
+	}
+	for _, name := range p.Weathers {
+		r.weathers = append(r.weathers, find(domain.Weathers, name))
+	}
+	for _, name := range p.Occasions {
+		r.occasions = append(r.occasions, find(domain.Occasions, name))
+	}
+	return r, err
 }
 
-func category(ctx context.Context, tx *sql.Tx, table, name string) (int64, string, error) {
-	type row struct {
-		id   int64
-		name string
-	}
-	rows, err := tx.QueryContext(ctx, "SELECT id, name FROM "+table)
-	all, err := collect(rows, err, func(s scanner) (r row, err error) { return r, s.Scan(&r.id, &r.name) })
-	if err != nil {
-		return 0, "", err
-	}
-	for _, r := range all {
-		if domain.SameName(r.name, name) {
-			return r.id, r.name, nil
-		}
-	}
-	res, err := tx.ExecContext(ctx, "INSERT INTO "+table+" (name) VALUES (?)", name)
-	if err != nil {
-		return 0, "", err
-	}
-	id, err := res.LastInsertId()
-	return id, name, err
-}
-
-// saveLists replaces everything a piece has several of. owner is the column
-// that points to the piece: a migration still uses its old name.
-func saveLists(ctx context.Context, tx *sql.Tx, owner string, pieceID int64, r refs, photos []string) error {
+func saveLists(ctx context.Context, tx *sql.Tx, pieceID int64, r refs, photos []string) error {
 	for _, l := range []struct {
 		table, column string
 		ids           []any
@@ -78,11 +94,11 @@ func saveLists(ctx context.Context, tx *sql.Tx, owner string, pieceID int64, r r
 		{"piece_occasions", "occasion_id", anys(r.occasions)},
 		{"photos", "id", anys(photos)},
 	} {
-		if _, err := tx.ExecContext(ctx, "DELETE FROM "+l.table+" WHERE "+owner+" = ?", pieceID); err != nil {
+		if _, err := tx.ExecContext(ctx, "DELETE FROM "+l.table+" WHERE piece_id = ?", pieceID); err != nil {
 			return err
 		}
 		for i, id := range l.ids {
-			if _, err := tx.ExecContext(ctx, "INSERT INTO "+l.table+" ("+owner+", "+l.column+", position) VALUES (?,?,?)", pieceID, id, i); err != nil {
+			if _, err := tx.ExecContext(ctx, "INSERT INTO "+l.table+" (piece_id, "+l.column+", position) VALUES (?,?,?)", pieceID, id, i); err != nil {
 				return err
 			}
 		}

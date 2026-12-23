@@ -17,7 +17,7 @@ func TestClosetsDontMix(t *testing.T) {
 	two := closet{one.Store, 2}
 	create(t, one, domain.Piece{Name: "Saia", Type: "Saia", Colors: []string{"Preto"}, Photos: []string{"a"}})
 	hers := create(t, one, domain.Piece{Name: "Bota", Type: "Bota"})
-	his := create(t, two, domain.Piece{Name: "Terno", Type: "Terno", Colors: []string{"PRETO"}, Photos: []string{"b"}})
+	his := create(t, two, domain.Piece{Name: "Terno", Type: "Terno", Colors: []string{"Preto"}, Photos: []string{"b"}})
 	if his.After.ID != 1 || hers.After.ID != 2 || his.After.Colors[0] != "Preto" {
 		t.Errorf("numbers %d and %d, color %v", his.After.ID, hers.After.ID, his.After.Colors)
 	}
@@ -69,6 +69,12 @@ func TestUsers(t *testing.T) {
 	}
 	if i, err := s.ClosetOf(ctx, "a@x.y"); err != nil || i != (domain.Info{ID: 2, Slug: "tres", Name: "Três"}) {
 		t.Errorf("closet = %+v, %v", i, err)
+	}
+	if i, err := s.ClosetAt(ctx, "tres"); err != nil || i.ID != 2 {
+		t.Errorf("closet at its address = %+v, %v", i, err)
+	}
+	if _, err := s.ClosetAt(ctx, "dois"); !errors.Is(err, domain.ErrNoCloset) {
+		t.Errorf("old address: %v", err)
 	}
 	if _, err := s.ClosetOf(ctx, "b@x.y"); !errors.Is(err, domain.ErrNoCloset) {
 		t.Errorf("unknown user: %v", err)
