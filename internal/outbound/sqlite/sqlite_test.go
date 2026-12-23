@@ -48,7 +48,7 @@ func create(t *testing.T, s closet, p domain.Piece) domain.Change {
 	for kind, names := range map[domain.Kind][]string{domain.Types: {p.Type}, domain.Brands: {p.Brand}, domain.Colors: p.Colors, domain.Weathers: p.Weathers, domain.Occasions: p.Occasions} {
 		for _, name := range names {
 			if name != "" && !slices.Contains(known[kind], name) {
-				if err := s.AddCategory(t.Context(), kind, name); err != nil {
+				if err := s.AddCategory(t.Context(), domain.Category{Kind: kind, Name: name, Group: "Casacos"}); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -132,10 +132,10 @@ func TestRefusedUpdateChangesNothing(t *testing.T) {
 func TestCategories(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "closet.db")
 	s := open(t, path)
-	if err := errors.Join(s.AddCategory(t.Context(), domain.Colors, "Preto"), s.AddCategory(t.Context(), domain.Colors, "Ébano")); err != nil {
+	if err := errors.Join(s.AddCategory(t.Context(), domain.Category{Kind: domain.Colors, Name: "Preto", Group: "Casacos"}), s.AddCategory(t.Context(), domain.Category{Kind: domain.Colors, Name: "Ébano", Group: "Casacos"})); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.AddCategory(t.Context(), domain.Colors, "Preto"); err == nil {
+	if err := s.AddCategory(t.Context(), domain.Category{Kind: domain.Colors, Name: "Preto", Group: "Casacos"}); err == nil {
 		t.Error("the same color twice")
 	}
 	s.Close()
@@ -160,7 +160,7 @@ func TestOnlyUnusedCategoriesAreRemoved(t *testing.T) {
 		if err := s.RemoveUnusedCategory(ctx, kind, name); !errors.Is(err, domain.ErrCategoryInUse) {
 			t.Errorf("%s in use: %v", kind, err)
 		}
-		if err := errors.Join(s.AddCategory(ctx, kind, "Engano"), s.RemoveUnusedCategory(ctx, kind, "Engano")); err != nil {
+		if err := errors.Join(s.AddCategory(ctx, domain.Category{Kind: kind, Name: "Engano", Group: "Casacos"}), s.RemoveUnusedCategory(ctx, kind, "Engano")); err != nil {
 			t.Errorf("%s not in use: %v", kind, err)
 		}
 	}
@@ -176,7 +176,7 @@ func TestOnlyUnusedCategoriesAreRemoved(t *testing.T) {
 }
 
 func TestOtherSchemaVersionsAreRefused(t *testing.T) {
-	for _, version := range []int{schemaVersion - 1, schemaVersion + 1} {
+	for _, version := range []int{6, schemaVersion + 1} {
 		path := filepath.Join(t.TempDir(), "closet.db")
 		s := open(t, path)
 		if _, err := s.db.Exec(fmt.Sprintf("PRAGMA user_version = %d", version)); err != nil {

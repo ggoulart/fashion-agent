@@ -21,7 +21,8 @@ type Changes interface {
 
 type Categories interface {
 	CategoryNames(ctx context.Context) (map[domain.Kind][]string, error)
-	AddCategory(ctx context.Context, kind domain.Kind, name string) error
+	Groups(ctx context.Context) ([]domain.Group, error)
+	AddCategory(ctx context.Context, c domain.Category) error
 	RemoveUnusedCategory(ctx context.Context, kind domain.Kind, name string) error
 }
 

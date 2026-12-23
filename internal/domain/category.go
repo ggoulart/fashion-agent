@@ -16,6 +16,17 @@ const (
 	Occasions Kind = "ocasião"
 )
 
+type Category struct {
+	Kind  Kind
+	Name  string
+	Group string // only types have one
+}
+
+type Group struct {
+	Name, Tab string
+	Types     []string
+}
+
 const (
 	ErrUnknownKind   = UserError("a categoria precisa ser tipo, marca, cor, temperatura ou ocasião")
 	ErrFixedWeathers = UserError("a lista de temperaturas é fixa")
@@ -32,19 +43,30 @@ func ParseKind(s string) (Kind, error) {
 	return "", ErrUnknownKind
 }
 
-func CheckNewCategory(known map[Kind][]string, kind Kind, name string) error {
-	if kind == Weathers {
+func (c Category) CheckNew(known map[Kind][]string, groups []Group) error {
+	if c.Kind == Weathers {
 		return ErrFixedWeathers
 	}
-	if name == "" {
+	if c.Name == "" {
 		return ErrNoCategory
 	}
-	for _, other := range known[kind] {
-		if SameName(other, name) {
-			return UserError(fmt.Sprintf("já existe %q em %s: use esse nome", other, kind))
+	for _, other := range known[c.Kind] {
+		if SameName(other, c.Name) {
+			return UserError(fmt.Sprintf("já existe %q em %s: use esse nome", other, c.Kind))
 		}
 	}
+	if c.Kind == Types && !slices.ContainsFunc(groups, func(g Group) bool { return g.Name == c.Group }) {
+		return unknownGroup(groups)
+	}
 	return nil
+}
+
+func unknownGroup(groups []Group) error {
+	names := make([]string, len(groups))
+	for i, g := range groups {
+		names[i] = g.Name
+	}
+	return UserError("um tipo novo precisa de um destes grupos: " + strings.Join(names, ", "))
 }
 
 func CheckRemovableCategory(known map[Kind][]string, kind Kind, name string) error {

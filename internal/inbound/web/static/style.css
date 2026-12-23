@@ -31,6 +31,8 @@ nav a{font-size:13px;letter-spacing:2px;text-transform:uppercase;padding:13px 4p
 #busca{display:block;width:calc(100% - 96px);height:44px;border:1px solid #d49a8866;padding:0 12px}summary,.clear{font-style:italic;color:var(--mut)}
 summary{position:absolute;top:0;right:var(--gutter);line-height:44px;list-style:none}summary::-webkit-details-marker{display:none}summary::after{content:" ▾"}details[open] summary::after{content:" ▴"}.active summary{color:var(--hi)}
 fieldset{border:0;margin:0;padding:0}
+.more{margin-top:8px}.more summary{position:static;color:inherit}.search details .more:not([open]) summary::after{content:" ▾"}
+@media(max-width:430px){nav{padding:0 6px}nav a{font-size:11px;letter-spacing:1px}}
 legend,.text h2{display:flex;align-items:center;gap:10px;width:100%;margin:22px 0 10px;padding:0;font-size:13px;letter-spacing:4px;text-transform:uppercase;color:var(--hi)}legend{margin:0;padding:14px 0 10px}legend::after,.text h2::after{content:"";flex:1;height:1px;background:var(--line)}
 .closets{display:block;max-width:390px;border:0}.closets a.btn{font-size:14px;padding:14px;border:0}
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin:0;padding:0;list-style:none}

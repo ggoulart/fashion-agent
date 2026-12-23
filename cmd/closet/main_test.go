@@ -99,7 +99,7 @@ func start(t *testing.T, cfg config) *httptest.Server {
 	}
 	for kind, names := range map[domain.Kind][]string{domain.Types: {"Blusa", "Saia", "Bota"}, domain.Brands: {"Zara", "Hering"}, domain.Colors: {"Azul", "Branco", "Verde"}} {
 		for _, name := range names {
-			if err := pieces.AddCategory(t.Context(), kind, name); err != nil {
+			if err := pieces.AddCategory(t.Context(), domain.Category{Kind: kind, Name: name, Group: "Calçados"}); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -347,8 +347,11 @@ func TestEachUserOnlyReachesTheirCloset(t *testing.T) {
 	if r := call(t, his, "adicionar_peca", map[string]any{"peca": "Terno", "tipo": "Terno"}); !r.IsError || !strings.Contains(r.Content[0].(*sdk.TextContent).Text, "Blusa, Bota, Saia") {
 		t.Errorf("unknown type: %+v", r)
 	}
-	result(his, "criar_categoria", map[string]any{"categoria": "tipo", "nome": " terno"})
-	if all := result(hers, "listar_categorias", nil); fmt.Sprint(all["tipos"]) != "[Blusa Bota Saia Terno]" || len(all["temperaturas"].([]any)) != 4 || fmt.Sprint(all["ocasioes"]) != "[]" {
+	if !call(t, his, "criar_categoria", map[string]any{"categoria": "tipo", "nome": "terno"}).IsError {
+		t.Error("created a type without a group")
+	}
+	result(his, "criar_categoria", map[string]any{"categoria": "tipo", "nome": " terno", "grupo": "Casacos"})
+	if all := result(hers, "listar_categorias", nil); fmt.Sprint(all["tipos"]) != "[Blusa Bota Saia Terno]" || len(all["temperaturas"].([]any)) != 4 || !strings.Contains(fmt.Sprint(all["grupos"]), "map[nome:Casacos tipos:[Terno]] map[nome:Meias tipos:[]]") || fmt.Sprint(all["ocasioes"]) != "[]" {
 		t.Errorf("categories = %v", all)
 	}
 	if !call(t, his, "remover_categoria", map[string]any{"categoria": "tipo", "nome": "Saia"}).IsError {

@@ -37,6 +37,11 @@ func (f fakeDir) Pieces(id int64) usecase.Pieces {
 	return fakePieces{}
 }
 
+func (fakeDir) Groups(context.Context) ([]domain.Group, error) {
+	return []domain.Group{{Name: "Blusas", Tab: "Roupas", Types: []string{"Blusa", "Tricô"}}, {Name: "Calçados", Tab: "Calçados", Types: []string{"Bota"}},
+		{Name: "Acessórios", Tab: "Acessórios", Types: []string{"Relógio"}}}, nil
+}
+
 func (fakeDir) Changes(int64) usecase.Changes { return nil }
 
 type fakePieces struct {
@@ -79,7 +84,7 @@ func visit(t *testing.T, closets []domain.Summary, url string, cookies ...*http.
 			Photos: []string{photoID, photoID}, Link: "https://www.loja.example/x?a=1&b=2", LinkText: "Tricô Loja", PriceCents: 3105,
 			Details: map[string]string{"Decote": "V", "Ajuste": "Slim", "Material": "lã"}},
 		{ID: 3, Name: `<script>alert(1)</script>`, Type: "Bota", Colors: []string{"Cinza"}, Weathers: []string{"Frio"}},
-		{ID: 14, Name: "Capa", Type: "Capa"},
+		{ID: 14, Name: "Capa"},
 	}}, fakeAlbums{}), slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatal(err)
@@ -98,8 +103,11 @@ var cardLink = regexp.MustCompile(`href="pecas/(\d+)"`)
 func TestClosetFilters(t *testing.T) {
 	for url, want := range map[string]string{
 		"/":                                 "2 1 3 14",
-		"/?aba=roupas":                      "2 1 14",
+		"/?aba=roupas":                      "2 1",
 		"/?aba=calcados":                    "3",
+		"/?aba=Cal%C3%A7ados":               "3",
+		"/?aba=acessorios":                  "2 1 3 14",
+		"/?grupo=Outros":                    "14",
 		"/?aba=looks":                       "",
 		"/?grupo=Blusas":                    "2 1",
 		"/?grupo=Blusas&temp=Frio":          "2",
@@ -122,6 +130,36 @@ func TestClosetFilters(t *testing.T) {
 	}
 	if _, body, _ := get(t, "/?cor=Preto&temp=Calor"); !strings.Contains(body, `href="./?temp=Calor" aria-label="Tirar o filtro Preto"`) {
 		t.Error("no link to drop one filter")
+	}
+}
+
+func TestTabsNeedPieces(t *testing.T) {
+	_, page, _ := get(t, "/?aba=calcados")
+	if !strings.Contains(page, `aria-current="page">Calçados</a>`) || strings.Contains(page, "Acessórios") || !strings.Contains(page, ">Roupas</a>") {
+		t.Error("wrong tabs")
+	}
+	if _, page, _ := visit(t, twoClosets, "/outro/"); strings.Contains(page, ">Roupas</a>") {
+		t.Error("an empty closet has tabs")
+	}
+}
+
+func TestLongFiltersFold(t *testing.T) {
+	var ps []domain.Piece
+	for _, brand := range strings.Split("a b c d e f g h i j z z", " ") {
+		ps = append(ps, domain.Piece{Brand: brand})
+	}
+	brands := func(asked ...string) dimension {
+		return newDimension("marca", "Marca", optionsOf(ps, func(p domain.Piece) []string { return []string{p.Brand} }, asked))
+	}
+	if d := brands("a"); d.Options[0].Value != "z" || len(d.Options) != 8 || len(d.More) != 3 || d.MoreOpen {
+		t.Errorf("got %+v", d)
+	}
+	if d := brands("j"); !d.MoreOpen {
+		t.Error("a chosen brand is hidden")
+	}
+	ps = ps[1:]
+	if d := brands(); len(d.Options) != 10 || d.More != nil {
+		t.Errorf("a short list was folded: %+v", d)
 	}
 }
 

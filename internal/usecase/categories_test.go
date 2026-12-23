@@ -35,18 +35,23 @@ func second(_ domain.Change, err error) error { return err }
 
 func TestCreateCategory(t *testing.T) {
 	c, ctx := newCloset(t), t.Context()
-	if err := c.CreateCategory(ctx, domain.Types, "Terno"); err != nil {
+	if err := c.CreateCategory(ctx, domain.Category{Kind: domain.Types, Name: "Terno", Group: "Casacos"}); err != nil {
 		t.Fatal(err)
 	}
 	add(t, c, domain.Piece{Name: "Azul", Type: "Terno"})
-	if err := c.CreateCategory(ctx, domain.Brands, "FIVEBLU"); err == nil || !strings.Contains(err.Error(), `"Fiveblu"`) {
+	if err := c.CreateCategory(ctx, domain.Category{Kind: domain.Brands, Name: "FIVEBLU"}); err == nil || !strings.Contains(err.Error(), `"Fiveblu"`) {
 		t.Errorf("another spelling: %v", err)
 	}
-	if err := c.CreateCategory(ctx, domain.Weathers, "Morno"); !errors.Is(err, domain.ErrFixedWeathers) {
+	if err := c.CreateCategory(ctx, domain.Category{Kind: domain.Weathers, Name: "Morno"}); !errors.Is(err, domain.ErrFixedWeathers) {
 		t.Errorf("weather: %v", err)
 	}
-	if err := c.CreateCategory(ctx, domain.Colors, ""); !errors.Is(err, domain.ErrNoCategory) {
+	if err := c.CreateCategory(ctx, domain.Category{Kind: domain.Colors, Name: ""}); !errors.Is(err, domain.ErrNoCategory) {
 		t.Errorf("no name: %v", err)
+	}
+	for _, group := range []string{"", "Meias"} {
+		if err := c.CreateCategory(ctx, domain.Category{Kind: domain.Types, Name: "Capa", Group: group}); err == nil || !strings.Contains(err.Error(), "Casacos, Calçados") {
+			t.Errorf("group %q: %v", group, err)
+		}
 	}
 	if all, _ := c.Categories(ctx); !slices.Equal(all[domain.Types], []string{"Blusa", "Terno"}) || len(all[domain.Weathers]) != 3 {
 		t.Errorf("categories = %v", all)
@@ -74,7 +79,7 @@ func TestRemoveCategory(t *testing.T) {
 	if _, err := c.Undo(ctx, "ela", edited.ID); !errors.As(err, &msg) || !strings.Contains(string(msg), `"X"`) {
 		t.Errorf("undo back to a removed brand: %v", err)
 	}
-	if err := c.CreateCategory(ctx, domain.Brands, "X"); err != nil {
+	if err := c.CreateCategory(ctx, domain.Category{Kind: domain.Brands, Name: "X"}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := c.Undo(ctx, "ela", edited.ID); err != nil {

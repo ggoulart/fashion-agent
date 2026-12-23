@@ -21,7 +21,8 @@
 {{with .Group}}<input type="hidden" name="grupo" value="{{.}}">{{end}}
 <input id="busca" type="search" name="busca" value="{{.Text}}" placeholder="Buscar peça, marca ou nº" aria-label="Buscar">
 <details{{if .Chosen}} class="active"{{end}}><summary>filtrar{{with .Chosen}} ({{len .}}){{end}}</summary>
-{{range $d := .Dimensions}}<fieldset><legend>{{$d.Label}}</legend><div class="chips">{{range $d.Options}}<label class="chip"><input type="checkbox" name="{{$d.Key}}" value="{{.Value}}"{{if .Checked}} checked{{end}}><span>{{.Value}}</span></label>{{end}}</div></fieldset>
+{{range $d := .Dimensions}}<fieldset><legend>{{$d.Label}}</legend><div class="chips">{{range $d.Options}}<label class="chip"><input type="checkbox" name="{{$d.Key}}" value="{{.Value}}"{{if .Checked}} checked{{end}}><span>{{.Value}}</span></label>{{end}}</div>{{with $d.More}}
+<details class="more"{{if $d.MoreOpen}} open{{end}}><summary>ver todas (+{{len .}})</summary><div class="chips">{{range .}}<label class="chip"><input type="checkbox" name="{{$d.Key}}" value="{{.Value}}"{{if .Checked}} checked{{end}}><span>{{.Value}}</span></label>{{end}}</div></details>{{end}}</fieldset>
 {{end}}<button class="btn main">Ver peças</button>
 </details>
 {{if .Chosen}}<p class="chosen">{{range .Chosen}}<a href="{{.URL}}" aria-label="Tirar o filtro {{.Label}}">{{.Label}} ×</a>{{end}}</p>{{end}}

@@ -21,8 +21,12 @@ func (m *memory) CategoryNames(context.Context) (map[domain.Kind][]string, error
 	return m.names, nil
 }
 
-func (m *memory) AddCategory(_ context.Context, kind domain.Kind, name string) error {
-	m.names[kind] = append(m.names[kind], name)
+func (m *memory) Groups(context.Context) ([]domain.Group, error) {
+	return []domain.Group{{Name: "Casacos"}, {Name: "Calçados"}}, nil
+}
+
+func (m *memory) AddCategory(_ context.Context, c domain.Category) error {
+	m.names[c.Kind] = append(m.names[c.Kind], c.Name)
 	return nil
 }
 

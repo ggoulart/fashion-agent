@@ -3,6 +3,7 @@ package sqlite
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"slices"
 
@@ -40,8 +41,26 @@ func (s *Store) CategoryNames(ctx context.Context) (map[domain.Kind][]string, er
 	return out, nil
 }
 
-func (s *Store) AddCategory(ctx context.Context, kind domain.Kind, name string) error {
-	_, err := s.db.ExecContext(ctx, "INSERT INTO "+tables[kind]+" (name) VALUES (?)", name)
+func (s *Store) Groups(ctx context.Context) ([]domain.Group, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT g.name, g.tab, (SELECT json_group_array(t.name) FROM types t WHERE t.group_id = g.id)
+		FROM groups g ORDER BY g.id`)
+	return collect(rows, err, func(r scanner) (g domain.Group, err error) {
+		var types string
+		if err := r.Scan(&g.Name, &g.Tab, &types); err != nil {
+			return g, err
+		}
+		err = json.Unmarshal([]byte(types), &g.Types)
+		slices.SortFunc(g.Types, domain.CompareNames)
+		return g, err
+	})
+}
+
+func (s *Store) AddCategory(ctx context.Context, c domain.Category) error {
+	if c.Kind == domain.Types {
+		_, err := s.db.ExecContext(ctx, "INSERT INTO types (name, group_id) VALUES (?, (SELECT id FROM groups WHERE name = ?))", c.Name, c.Group)
+		return err
+	}
+	_, err := s.db.ExecContext(ctx, "INSERT INTO "+tables[c.Kind]+" (name) VALUES (?)", c.Name)
 	return err
 }
 

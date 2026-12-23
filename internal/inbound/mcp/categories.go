@@ -10,10 +10,19 @@ import (
 type (
 	categoryLists struct {
 		Types     []string `json:"tipos"`
+		Groups    []group  `json:"grupos" jsonschema:"onde cada tipo aparece no site"`
 		Brands    []string `json:"marcas"`
 		Colors    []string `json:"cores"`
 		Weathers  []string `json:"temperaturas"`
 		Occasions []string `json:"ocasioes"`
+	}
+	group struct {
+		Name  string   `json:"nome"`
+		Types []string `json:"tipos"`
+	}
+	newCategory struct {
+		categoryRef
+		Group string `json:"grupo,omitempty" jsonschema:"obrigatório para tipo: um dos grupos de listar_categorias"`
 	}
 	categoryRef struct {
 		Kind string `json:"categoria" jsonschema:"tipo, marca, cor ou ocasiao"`
@@ -30,6 +39,7 @@ func addCategoryTools(s *sdk.Server, cfg Config) {
 	sdk.AddTool(s, &sdk.Tool{
 		Name: "criar_categoria", Title: "Criar categoria", Annotations: writes,
 		Description: "Acrescenta um nome à lista de tipos, marcas, cores ou ocasiões. remover_categoria desfaz. " +
+			"Um tipo novo precisa também de um grupo já existente, que diz onde ele aparece no site. " +
 			"Use só quando nenhum nome da lista servir e depois que a pessoa confirmar o nome novo.",
 	}, answering(cfg, createCategory))
 
@@ -41,13 +51,21 @@ func addCategoryTools(s *sdk.Server, cfg Config) {
 
 func listCategories(ctx context.Context, v visit, _ empty) (categoryLists, error) {
 	all, err := v.Categories(ctx)
+	if err != nil {
+		return categoryLists{}, err
+	}
+	known, err := v.Groups(ctx)
+	groups := make([]group, len(known))
+	for i, g := range known {
+		groups[i] = group{g.Name, g.Types}
+	}
 	return categoryLists{
-		Types: all[domain.Types], Brands: all[domain.Brands], Colors: all[domain.Colors],
+		Types: all[domain.Types], Groups: groups, Brands: all[domain.Brands], Colors: all[domain.Colors],
 		Weathers: all[domain.Weathers], Occasions: all[domain.Occasions],
 	}, err
 }
 
-func createCategory(ctx context.Context, v visit, in categoryRef) (categoryRef, error) {
+func createCategory(ctx context.Context, v visit, in newCategory) (newCategory, error) {
 	kind, name, err := in.parse()
 	if err != nil {
 		return in, err
@@ -55,7 +73,11 @@ func createCategory(ctx context.Context, v visit, in categoryRef) (categoryRef, 
 	if kind != domain.Brands {
 		name = capitalize(name)
 	}
-	return categoryRef{string(kind), name}, v.CreateCategory(ctx, kind, name)
+	out := newCategory{categoryRef: categoryRef{string(kind), name}}
+	if kind == domain.Types {
+		out.Group = in.Group
+	}
+	return out, v.CreateCategory(ctx, domain.Category{Kind: kind, Name: name, Group: out.Group})
 }
 
 func removeCategory(ctx context.Context, v visit, in categoryRef) (categoryRef, error) {

@@ -77,6 +77,8 @@ As tabelas são `closets`, `users` (e-mail e closet de cada um), `pieces` (peça
 (ficha da loja), `photos` e `changes` (histórico).
 Cada closet numera as suas peças a partir de 1 (`number`); as categorias servem a todos. Uma peça só aceita categorias que já existem;
 um nome novo entra com `criar_categoria`, e as temperaturas são fixas.
+Cada tipo pertence a um grupo (tabela `groups`, lista fixa), e cada grupo a uma aba: é daí que o site
+monta a tela. Abas e grupos sem peças não aparecem.
 
 Em `CLOSET_DATA_DIR`: `closet.db` (SQLite, com os arquivos `-wal` e `-shm` ao lado) e
 `photos/`, com uma pasta por closet. Nada é apagado: remover só esconde a peça, e toda mudança guarda o antes e o

@@ -116,13 +116,18 @@ func (s *site) showCloset(w http.ResponseWriter, r *http.Request, c *usecase.Clo
 		s.fail(w, err)
 		return
 	}
+	groups, err := c.Groups(r.Context())
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
 	closets, err := s.closets.List(r.Context())
 	if err != nil {
 		s.fail(w, err)
 		return
 	}
 	http.SetCookie(w, &http.Cookie{Name: lastCloset, Value: c.Slug, Path: "/", MaxAge: 365 * 24 * 60 * 60, HttpOnly: true, SameSite: http.SameSiteLaxMode})
-	page := newClosetPage(c.Name, all, r.URL.Query())
+	page := newClosetPage(c.Name, all, groups, r.URL.Query())
 	page.Menu = newMenu(closets, c.ID)
 	s.render(w, http.StatusOK, "closet", page)
 }
