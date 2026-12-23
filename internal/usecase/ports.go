@@ -1,0 +1,47 @@
+package usecase
+
+import (
+	"context"
+
+	"github.com/ggoulart/fashion-agent/internal/domain"
+)
+
+type Pieces interface {
+	List(ctx context.Context, removed bool) ([]domain.Piece, error)
+	Create(ctx context.Context, c domain.Change) (domain.Change, error)
+	// It is atomic: nothing else writes between decide and the save.
+	Update(ctx context.Context, id int64, decide func(domain.Piece) (domain.Change, error)) (domain.Change, error)
+}
+
+type Changes interface {
+	Latest(ctx context.Context, pieceID int64, limit int) ([]domain.Change, error)
+	Find(ctx context.Context, id int64) (domain.Change, error)
+}
+
+type Categories interface {
+	CategoryNames(ctx context.Context) (map[domain.Kind][]string, error)
+	AddCategory(ctx context.Context, kind domain.Kind, name string) error
+	RemoveUnusedCategory(ctx context.Context, kind domain.Kind, name string) error
+}
+
+type Photos interface {
+	Save(id string, raw []byte) error
+	Load(id string) ([]byte, error)
+	Check(id string) error
+}
+
+type Directory interface {
+	Categories
+	Closets(ctx context.Context) ([]domain.Summary, error)
+	ClosetAt(ctx context.Context, slug string) (domain.Info, error)
+	ClosetOf(ctx context.Context, email string) (domain.Info, error)
+	CreateCloset(ctx context.Context, slug, name string) error
+	RenameCloset(ctx context.Context, old, slug, name string) error
+	Assign(ctx context.Context, email, slug string) error
+	Pieces(closetID int64) Pieces
+	Changes(closetID int64) Changes
+}
+
+type Albums interface {
+	Album(closetID int64) Photos
+}

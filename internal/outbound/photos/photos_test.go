@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/ggoulart/fashion-agent/internal/domain"
+	"github.com/ggoulart/fashion-agent/internal/usecase"
 )
 
 func leftRed(w, h int) *image.RGBA {
@@ -44,7 +45,7 @@ func jpegWithExif(t *testing.T, m image.Image, orientation uint16) []byte {
 	return append(append(out, seg...), buf.Bytes()[2:]...)
 }
 
-func open(t *testing.T) domain.Photos {
+func open(t *testing.T) usecase.Photos {
 	t.Helper()
 	s, err := Open(t.TempDir())
 	if err != nil {

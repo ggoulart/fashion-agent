@@ -23,6 +23,7 @@ import (
 	"github.com/ggoulart/fashion-agent/internal/domain"
 	"github.com/ggoulart/fashion-agent/internal/outbound/photos"
 	"github.com/ggoulart/fashion-agent/internal/outbound/sqlite"
+	"github.com/ggoulart/fashion-agent/internal/usecase"
 	"github.com/go-jose/go-jose/v4"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -90,7 +91,7 @@ func start(t *testing.T, cfg config) *httptest.Server {
 	t.Cleanup(func() { pieces.Close() })
 	srv := httptest.NewUnstartedServer(nil)
 	cfg.publicURL = "http://" + srv.Listener.Addr().String()
-	closets := domain.NewClosets(pieces, store)
+	closets := usecase.NewClosets(pieces, store)
 	for user, slug := range map[string]string{"ela@example.com": "dela", " Ele@Example.com": "dele"} {
 		if err := errors.Join(closets.Create(t.Context(), slug, "Closet "+slug), closets.Assign(t.Context(), user, slug)); err != nil {
 			t.Fatal(err)

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/ggoulart/fashion-agent/internal/domain"
+	"github.com/ggoulart/fashion-agent/internal/usecase"
 )
 
 type changes struct {
@@ -15,9 +16,9 @@ type changes struct {
 	closetID int64
 }
 
-var _ domain.Changes = changes{}
+var _ usecase.Changes = changes{}
 
-func (s *Store) Changes(closetID int64) domain.Changes { return changes{s, closetID} }
+func (s *Store) Changes(closetID int64) usecase.Changes { return changes{s, closetID} }
 
 // piece fixes the JSON written to the history, whatever happens to the
 // domain's names. Its fields must match domain.Piece.

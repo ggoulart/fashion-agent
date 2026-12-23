@@ -16,6 +16,7 @@ import (
 	"sync"
 
 	"github.com/ggoulart/fashion-agent/internal/domain"
+	"github.com/ggoulart/fashion-agent/internal/usecase"
 	"golang.org/x/image/draw"
 )
 
@@ -31,8 +32,8 @@ const (
 var validID = regexp.MustCompile(`^[0-9a-f]{32}$`)
 
 var (
-	_ domain.Albums = (*Store)(nil)
-	_ domain.Photos = album{}
+	_ usecase.Albums = (*Store)(nil)
+	_ usecase.Photos = album{}
 )
 
 type Store struct {
@@ -52,7 +53,7 @@ func Open(dir string) (*Store, error) {
 	return &Store{root: root}, nil
 }
 
-func (s *Store) Album(closetID int64) domain.Photos {
+func (s *Store) Album(closetID int64) usecase.Photos {
 	return album{s, strconv.FormatInt(closetID, 10)}
 }
 

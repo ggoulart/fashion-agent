@@ -1,0 +1,73 @@
+package usecase
+
+import (
+	"context"
+	"strings"
+
+	"github.com/ggoulart/fashion-agent/internal/domain"
+)
+
+type Closets struct {
+	dir    Directory
+	albums Albums
+}
+
+func NewClosets(dir Directory, albums Albums) *Closets { return &Closets{dir, albums} }
+
+func (c *Closets) List(ctx context.Context) ([]domain.Summary, error) { return c.dir.Closets(ctx) }
+
+func (c *Closets) Of(ctx context.Context, email string) (*Closet, error) {
+	email, err := domain.ParseEmail(email)
+	if err != nil {
+		return nil, err
+	}
+	info, err := c.dir.ClosetOf(ctx, email)
+	if err != nil {
+		return nil, err
+	}
+	return c.open(info), nil
+}
+
+func (c *Closets) At(ctx context.Context, slug string) (*Closet, error) {
+	info, err := c.dir.ClosetAt(ctx, slug)
+	if err != nil {
+		return nil, err
+	}
+	return c.open(info), nil
+}
+
+func (c *Closets) open(info domain.Info) *Closet {
+	return &Closet{Info: info, pieces: c.dir.Pieces(info.ID), changes: c.dir.Changes(info.ID), photos: c.albums.Album(info.ID), categories: c.dir}
+}
+
+func (c *Closets) Create(ctx context.Context, slug, name string) error {
+	name = strings.TrimSpace(name)
+	if err := domain.CheckCloset(slug, name); err != nil {
+		return err
+	}
+	return c.dir.CreateCloset(ctx, slug, name)
+}
+
+func (c *Closets) Rename(ctx context.Context, old, slug, name string) error {
+	name = strings.TrimSpace(name)
+	if err := domain.CheckCloset(slug, name); err != nil {
+		return err
+	}
+	return c.dir.RenameCloset(ctx, old, slug, name)
+}
+
+func (c *Closets) Assign(ctx context.Context, email, slug string) error {
+	email, err := domain.ParseEmail(email)
+	if err != nil {
+		return err
+	}
+	return c.dir.Assign(ctx, email, slug)
+}
+
+type Closet struct {
+	domain.Info
+	pieces     Pieces
+	changes    Changes
+	photos     Photos
+	categories Categories
+}

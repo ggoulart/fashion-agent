@@ -14,18 +14,19 @@ import (
 	"strconv"
 
 	"github.com/ggoulart/fashion-agent/internal/domain"
+	"github.com/ggoulart/fashion-agent/internal/usecase"
 )
 
 //go:embed static templates
 var files embed.FS
 
 type site struct {
-	closets *domain.Closets
+	closets *usecase.Closets
 	log     *slog.Logger
 	pages   map[string]*template.Template
 }
 
-func NewHandler(closets *domain.Closets, log *slog.Logger) (http.Handler, error) {
+func NewHandler(closets *usecase.Closets, log *slog.Logger) (http.Handler, error) {
 	s := &site{closets: closets, log: log, pages: map[string]*template.Template{}}
 	static, err := fs.Sub(files, "static")
 	if err != nil {
@@ -95,7 +96,7 @@ func (s *site) showClosets(w http.ResponseWriter, r *http.Request) {
 	s.render(w, http.StatusOK, "closets", closetsPage{"Closets", all})
 }
 
-func (s *site) in(show func(http.ResponseWriter, *http.Request, *domain.Closet)) http.HandlerFunc {
+func (s *site) in(show func(http.ResponseWriter, *http.Request, *usecase.Closet)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		c, err := s.closets.At(r.Context(), r.PathValue("closet"))
 		if errors.Is(err, domain.ErrNoCloset) {
@@ -109,7 +110,7 @@ func (s *site) in(show func(http.ResponseWriter, *http.Request, *domain.Closet))
 	}
 }
 
-func (s *site) showCloset(w http.ResponseWriter, r *http.Request, c *domain.Closet) {
+func (s *site) showCloset(w http.ResponseWriter, r *http.Request, c *usecase.Closet) {
 	all, err := c.Search(r.Context(), domain.Filter{})
 	if err != nil {
 		s.fail(w, err)
@@ -126,7 +127,7 @@ func (s *site) showCloset(w http.ResponseWriter, r *http.Request, c *domain.Clos
 	s.render(w, http.StatusOK, "closet", page)
 }
 
-func (s *site) showPiece(w http.ResponseWriter, r *http.Request, c *domain.Closet) {
+func (s *site) showPiece(w http.ResponseWriter, r *http.Request, c *usecase.Closet) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil {
 		s.notFound(w)
@@ -148,7 +149,7 @@ func (s *site) showPiece(w http.ResponseWriter, r *http.Request, c *domain.Close
 
 var photoFile = regexp.MustCompile(`^([0-9a-f]{32})\.jpg$`)
 
-func (s *site) showPhoto(w http.ResponseWriter, r *http.Request, c *domain.Closet) {
+func (s *site) showPhoto(w http.ResponseWriter, r *http.Request, c *usecase.Closet) {
 	m := photoFile.FindStringSubmatch(r.PathValue("file"))
 	if m == nil {
 		s.notFound(w)

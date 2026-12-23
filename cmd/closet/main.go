@@ -12,11 +12,11 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/ggoulart/fashion-agent/internal/domain"
 	"github.com/ggoulart/fashion-agent/internal/inbound/mcp"
 	"github.com/ggoulart/fashion-agent/internal/inbound/web"
 	"github.com/ggoulart/fashion-agent/internal/outbound/photos"
 	"github.com/ggoulart/fashion-agent/internal/outbound/sqlite"
+	"github.com/ggoulart/fashion-agent/internal/usecase"
 )
 
 func main() {
@@ -57,7 +57,7 @@ func run(log *slog.Logger) error {
 	}
 	defer pieces.Close()
 
-	closets := domain.NewClosets(pieces, pictures)
+	closets := usecase.NewClosets(pieces, pictures)
 	if cfg.noAuth {
 		if err := giveLocalAccess(ctx, closets); err != nil {
 			return err
@@ -108,7 +108,7 @@ func serve(ctx context.Context, addr string, h http.Handler) error {
 	return nil
 }
 
-func newMux(ctx context.Context, cfg config, closets *domain.Closets, log *slog.Logger) (http.Handler, error) {
+func newMux(ctx context.Context, cfg config, closets *usecase.Closets, log *slog.Logger) (http.Handler, error) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { fmt.Fprintln(w, "ok") })
 

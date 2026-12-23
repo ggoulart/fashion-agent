@@ -13,12 +13,14 @@ Sem login, o agente só aceita endereço local.
 
 ## Organização
 
-Arquitetura hexagonal: `inbound` e `outbound` dependem de `domain`, nunca o contrário.
+Arquitetura hexagonal: `inbound` chama `usecase`, que usa `domain`; `outbound` implementa as
+interfaces de `usecase/ports.go`. `domain` e `usecase` não conhecem o que está fora.
 
 | Pasta | O que tem |
 |---|---|
 | `cmd/closet` | lê a configuração e liga as partes |
-| `internal/domain` | peças, regras, busca, histórico e as interfaces que o domínio usa |
+| `internal/domain` | as regras: peça, categorias, mudanças e busca |
+| `internal/usecase` | o que se pode fazer com o closet, e as interfaces do banco e das fotos |
 | `internal/inbound/mcp` | ações do agente, login e caixa de foto |
 | `internal/inbound/web` | site: rotas, páginas (`templates`) e CSS, fonte e JS (`static`) |
 | `internal/outbound/sqlite` | banco de dados |

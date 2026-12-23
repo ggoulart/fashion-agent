@@ -9,6 +9,7 @@ import (
 	"github.com/ggoulart/fashion-agent/internal/domain"
 	"github.com/ggoulart/fashion-agent/internal/inbound/mcp"
 	"github.com/ggoulart/fashion-agent/internal/outbound/sqlite"
+	"github.com/ggoulart/fashion-agent/internal/usecase"
 )
 
 const usage = `usage:
@@ -28,7 +29,7 @@ func manage(out io.Writer, dataDir string, args []string) error {
 		return err
 	}
 	defer db.Close()
-	ctx, closets := context.Background(), domain.NewClosets(db, nil)
+	ctx, closets := context.Background(), usecase.NewClosets(db, nil)
 	switch args[0] {
 	case "create":
 		err = closets.Create(ctx, args[1], args[2])
@@ -47,7 +48,7 @@ func manage(out io.Writer, dataDir string, args []string) error {
 	return err
 }
 
-func giveLocalAccess(ctx context.Context, closets *domain.Closets) error {
+func giveLocalAccess(ctx context.Context, closets *usecase.Closets) error {
 	if _, err := closets.Of(ctx, mcp.LocalAccount); !errors.Is(err, domain.ErrNoCloset) {
 		return err
 	}

@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 
 	"github.com/ggoulart/fashion-agent/internal/domain"
+	"github.com/ggoulart/fashion-agent/internal/usecase"
 	_ "modernc.org/sqlite" // pure Go, so the image needs no C library
 )
 
@@ -23,9 +24,9 @@ type closet struct {
 	id int64
 }
 
-var _ domain.Pieces = closet{}
+var _ usecase.Pieces = closet{}
 
-func (s *Store) Pieces(closetID int64) domain.Pieces { return closet{s, closetID} }
+func (s *Store) Pieces(closetID int64) usecase.Pieces { return closet{s, closetID} }
 
 func Open(path string) (*Store, error) {
 	abs, err := filepath.Abs(path)

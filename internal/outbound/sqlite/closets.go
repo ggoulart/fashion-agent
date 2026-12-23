@@ -7,9 +7,10 @@ import (
 	"fmt"
 
 	"github.com/ggoulart/fashion-agent/internal/domain"
+	"github.com/ggoulart/fashion-agent/internal/usecase"
 )
 
-var _ domain.Directory = (*Store)(nil)
+var _ usecase.Directory = (*Store)(nil)
 
 func (s *Store) Closets(ctx context.Context) ([]domain.Summary, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT id, slug, name,

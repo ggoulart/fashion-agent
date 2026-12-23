@@ -56,7 +56,7 @@ type Edit struct {
 	AddPhotos, RemovePhotos                  []string
 }
 
-func (p Piece) with(e Edit) Piece {
+func (p Piece) With(e Edit) Piece {
 	for _, f := range []struct{ dst, src *string }{
 		{&p.Name, e.Name}, {&p.Type, e.Type}, {&p.Brand, e.Brand}, {&p.Doubt, e.Doubt},
 		{&p.Link, e.Link}, {&p.LinkText, e.LinkText},
@@ -108,7 +108,7 @@ func mergeDetails(now, changes map[string]string) map[string]string {
 	return out
 }
 
-func (p Piece) validated() (Piece, error) {
+func (p Piece) Validated() (Piece, error) {
 	p.Colors, p.Weathers, p.Occasions = unique(p.Colors), unique(p.Weathers), unique(p.Occasions)
 	p.Details = mergeDetails(nil, p.Details)
 	p.Photos = unique(p.Photos)

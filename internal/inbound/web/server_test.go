@@ -10,10 +10,11 @@ import (
 	"testing"
 
 	"github.com/ggoulart/fashion-agent/internal/domain"
+	"github.com/ggoulart/fashion-agent/internal/usecase"
 )
 
 type fakeDir struct {
-	domain.Directory
+	usecase.Directory
 	closets []domain.Summary
 	pieces  []domain.Piece
 }
@@ -29,17 +30,17 @@ func (f fakeDir) ClosetAt(_ context.Context, slug string) (domain.Info, error) {
 	return domain.Info{}, domain.ErrNoCloset
 }
 
-func (f fakeDir) Pieces(id int64) domain.Pieces {
+func (f fakeDir) Pieces(id int64) usecase.Pieces {
 	if id == 1 {
 		return fakePieces{all: f.pieces}
 	}
 	return fakePieces{}
 }
 
-func (fakeDir) Changes(int64) domain.Changes { return nil }
+func (fakeDir) Changes(int64) usecase.Changes { return nil }
 
 type fakePieces struct {
-	domain.Pieces
+	usecase.Pieces
 	all []domain.Piece
 }
 
@@ -47,10 +48,10 @@ func (f fakePieces) List(context.Context, bool) ([]domain.Piece, error) { return
 
 type fakeAlbums struct{}
 
-func (fakeAlbums) Album(id int64) domain.Photos { return fakePhotos{own: id == 1} }
+func (fakeAlbums) Album(id int64) usecase.Photos { return fakePhotos{own: id == 1} }
 
 type fakePhotos struct {
-	domain.Photos
+	usecase.Photos
 	own bool
 }
 
@@ -72,7 +73,7 @@ func get(t *testing.T, url string) (int, string, *httptest.ResponseRecorder) {
 
 func visit(t *testing.T, closets []domain.Summary, url string, cookies ...*http.Cookie) (int, string, *httptest.ResponseRecorder) {
 	t.Helper()
-	h, err := NewHandler(domain.NewClosets(fakeDir{closets: closets, pieces: []domain.Piece{
+	h, err := NewHandler(usecase.NewClosets(fakeDir{closets: closets, pieces: []domain.Piece{
 		{ID: 1, Name: "Regata", Type: "Blusa", Colors: []string{"Preto"}, Weathers: []string{"Calor"}, Brand: "Adidas"},
 		{ID: 2, Name: "Blusa de lã", Type: "Tricô", Colors: []string{"Preto", "Branco"}, Weathers: []string{"Frio"}, Official: true,
 			Photos: []string{photoID, photoID}, Link: "https://www.loja.example/x?a=1&b=2", LinkText: "Tricô Loja", PriceCents: 3105,

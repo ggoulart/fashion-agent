@@ -7,13 +7,14 @@ import (
 	"log/slog"
 
 	"github.com/ggoulart/fashion-agent/internal/domain"
+	"github.com/ggoulart/fashion-agent/internal/usecase"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 const LocalAccount = "local@localhost"
 
 type visit struct {
-	*domain.Closet
+	*usecase.Closet
 	who string
 }
 

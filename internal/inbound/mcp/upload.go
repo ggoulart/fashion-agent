@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/ggoulart/fashion-agent/internal/domain"
+	"github.com/ggoulart/fashion-agent/internal/usecase"
 )
 
 const (
@@ -26,7 +27,7 @@ type uploadLink struct {
 }
 
 type ticket struct {
-	closet  *domain.Closet
+	closet  *usecase.Closet
 	photoID string
 	expires time.Time
 }
@@ -46,7 +47,7 @@ func NewUploads(baseURL string, log *slog.Logger) *Uploads {
 	return &Uploads{baseURL: trimSlash(baseURL), log: log, now: time.Now, tickets: map[string]ticket{}}
 }
 
-func (u *Uploads) create(closet *domain.Closet) (uploadLink, error) {
+func (u *Uploads) create(closet *usecase.Closet) (uploadLink, error) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	for k, t := range u.tickets {
