@@ -12,7 +12,6 @@ import (
 	"github.com/ggoulart/fashion-agent/internal/domain"
 )
 
-// fakeDir has the closets "um", with every piece, and "outro", empty.
 type fakeDir struct {
 	domain.Directory
 	infos  []domain.Info
@@ -27,6 +26,8 @@ func (f fakeDir) Pieces(id int64) domain.Pieces {
 	}
 	return fakePieces{}
 }
+
+func (fakeDir) Changes(int64) domain.Changes { return nil }
 
 type fakePieces struct {
 	domain.Pieces
@@ -55,7 +56,6 @@ const photoID = "0123456789abcdef0123456789abcdef"
 
 var twoClosets = []domain.Info{{ID: 1, Slug: "um", Name: "Closet <A>", Pieces: 4}, {ID: 2, Slug: "outro", Name: "Closet B"}}
 
-// get opens a page of the first of two closets, given its address there.
 func get(t *testing.T, url string) (int, string, *httptest.ResponseRecorder) {
 	t.Helper()
 	return visit(t, twoClosets, "/um"+url)
@@ -87,7 +87,7 @@ var cardLink = regexp.MustCompile(`href="pecas/(\d+)"`)
 
 func TestClosetFilters(t *testing.T) {
 	for url, want := range map[string]string{
-		"/":                                 "2 1 3 14", // official photos first, unknown types last
+		"/":                                 "2 1 3 14",
 		"/?aba=roupas":                      "2 1 14",
 		"/?aba=calcados":                    "3",
 		"/?aba=looks":                       "",
@@ -95,10 +95,10 @@ func TestClosetFilters(t *testing.T) {
 		"/?grupo=Blusas&temp=Frio":          "2",
 		"/?cor=Branco&cor=Cinza":            "2 3",
 		"/?cor=Preto&temp=Calor":            "1",
-		"/?cor=Preto&temp=Calor&marca=Nike": "1", // unknown values are ignored
+		"/?cor=Preto&temp=Calor&marca=Nike": "1",
 		"/?marca=Sem+marca":                 "2 3 14",
 		"/?busca=la":                        "2",
-		"/?busca=%231":                      "1", // a number finds only that piece
+		"/?busca=%231":                      "1",
 		"/?busca=nada":                      "",
 	} {
 		code, body, _ := get(t, url)
@@ -216,7 +216,6 @@ func TestMenu(t *testing.T) {
 	if code, _, _ := visit(t, twoClosets, "/?lista", cookies...); code != 200 {
 		t.Errorf("the list: %d", code)
 	}
-	// Such as a closet that changed its address.
 	if code, _, _ := visit(t, twoClosets, "/", &http.Cookie{Name: "closet", Value: "/evil.example"}); code != 200 {
 		t.Errorf("unknown closet in the cookie: %d", code)
 	}

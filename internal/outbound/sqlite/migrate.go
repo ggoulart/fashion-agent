@@ -8,6 +8,8 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/ggoulart/fashion-agent/internal/domain"
 )
@@ -56,7 +58,6 @@ ALTER TABLE pieces ADD COLUMN official INTEGER NOT NULL DEFAULT 0; -- the first 
 
 	priceOutOfLinkText,
 
-	// The references to pieces(n) follow the new name by themselves.
 	script(`
 ALTER TABLE pieces RENAME COLUMN n TO id;
 ALTER TABLE changes RENAME COLUMN n TO piece_id;
@@ -68,7 +69,6 @@ ALTER TABLE piece_occasions RENAME COLUMN n TO piece_id;
 UPDATE changes SET before = json_remove(json_set(before, '$.id', before ->> 'n'), '$.n') WHERE before ->> 'n' IS NOT NULL;
 UPDATE changes SET after = json_remove(json_set(after, '$.id', after ->> 'n'), '$.n') WHERE after ->> 'n' IS NOT NULL;`),
 
-	// Whatever was there before belongs to the first closet, to be renamed.
 	script(`
 CREATE TABLE closets (
 	id   INTEGER PRIMARY KEY,
@@ -113,8 +113,6 @@ func script(s string) func(context.Context, *sql.Tx) error {
 	}
 }
 
-// textToCategories moves type, brand, colors, weathers, occasions and photos
-// out of the text columns of pieces, and rewrites the history to match.
 func textToCategories(ctx context.Context, tx *sql.Tx) error {
 	if err := script(`
 CREATE TABLE types     (id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE) STRICT;
@@ -220,8 +218,6 @@ ALTER TABLE pieces DROP COLUMN photos;`)(ctx, tx)
 // linkPrice matches "Product · €31,50 (antes €42)": the product, euros and cents.
 var linkPrice = regexp.MustCompile(`^(.+?) · €(\d{1,5})(?:,(\d{2}))?(?: \((?:antes|preço cheio) €[\d,]+\))?$`)
 
-// priceOutOfLinkText gives the price its own column, NULL when unknown, and
-// rewrites the history to match.
 func priceOutOfLinkText(ctx context.Context, tx *sql.Tx) error {
 	if err := script("ALTER TABLE pieces ADD COLUMN price_cents INTEGER CHECK (price_cents > 0)")(ctx, tx); err != nil {
 		return err
@@ -259,8 +255,17 @@ func priceOutOfLinkText(ctx context.Context, tx *sql.Tx) error {
 	return nil
 }
 
-// fromTextPiece reads a piece as written up to version 2, where "Preto e
-// branco" and "Calor, frio" were single texts.
+func splitText(s string) []string {
+	var names []string
+	for _, name := range strings.FieldsFunc(s, func(r rune) bool { return strings.ContainsRune(",;/", r) }) {
+		if name = strings.Join(strings.Fields(name), " "); name != "" {
+			first, size := utf8.DecodeRuneInString(name)
+			names = append(names, string(unicode.ToUpper(first))+name[size:])
+		}
+	}
+	return domain.UniqueNames(names)
+}
+
 func fromTextPiece(j string) (domain.Piece, error) {
 	var old struct {
 		N                                                        int64
@@ -275,9 +280,9 @@ func fromTextPiece(j string) (domain.Piece, error) {
 	}
 	return domain.Piece{
 		ID: old.N, Name: old.Name, Type: old.Type, Brand: old.Brand, Doubt: old.Doubt, Link: old.Link, LinkText: old.LinkText,
-		Colors:    domain.Categories(strings.ReplaceAll(old.Color, " e ", ",")),
-		Weathers:  domain.Categories(old.Weather),
-		Occasions: domain.Categories(old.Occasion),
+		Colors:    splitText(strings.ReplaceAll(old.Color, " e ", ",")),
+		Weathers:  splitText(old.Weather),
+		Occasions: splitText(old.Occasion),
 		Photos:    old.Photos, Removed: old.Removed,
 	}, err
 }

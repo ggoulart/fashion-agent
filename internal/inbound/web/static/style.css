@@ -29,7 +29,6 @@ nav a{font-size:13px;letter-spacing:2px;text-transform:uppercase;padding:13px 4p
 
 .search{position:relative;max-width:700px;margin:14px auto 0;padding:0 var(--gutter)}
 #busca{display:block;width:calc(100% - 96px);height:44px;border:1px solid #d49a8866;padding:0 12px}summary,.clear{font-style:italic;color:var(--mut)}
-/* Beside the search box, while its options open below both. */
 summary{position:absolute;top:0;right:var(--gutter);line-height:44px;list-style:none}summary::-webkit-details-marker{display:none}summary::after{content:" ▾"}details[open] summary::after{content:" ▴"}.active summary{color:var(--hi)}
 fieldset{border:0;margin:0;padding:0}
 legend,.text h2{display:flex;align-items:center;gap:10px;width:100%;margin:22px 0 10px;padding:0;font-size:13px;letter-spacing:4px;text-transform:uppercase;color:var(--hi)}legend{margin:0;padding:14px 0 10px}legend::after,.text h2::after{content:"";flex:1;height:1px;background:var(--line)}
@@ -65,7 +64,6 @@ dl{margin:0}dl div{display:flex;gap:12px;padding:9px 0;border-bottom:1px solid #
 @media(min-width:720px){.rail .card{flex-basis:calc((100% - 36px)/4)}.grid{grid-template-columns:repeat(auto-fill,minmax(170px,1fr))}
 .piece:has(.text){display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 40px;align-items:start}.piece .top{grid-column:1/-1}.name{margin-top:0}}
 @media(min-width:1000px){.rail .card{flex-basis:calc((100% - 60px)/6)}}
-/* With a mouse, the scrollbar is what shows there is more. */
 @media(hover:hover) and (pointer:fine){.rail{scrollbar-width:thin;scrollbar-color:var(--edge) transparent;padding-bottom:12px}}
 @media(hover:hover){#menu a:hover{background:#2a1c1c}}
 @media(prefers-reduced-motion:no-preference){.track{scroll-behavior:smooth}#menu[open]{animation:slide .2s ease-out}@keyframes slide{from{transform:translateX(-100%)}}}

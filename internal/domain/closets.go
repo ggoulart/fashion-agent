@@ -14,35 +14,27 @@ var (
 	ErrBadEmail  = errors.New("e-mail inválido")
 )
 
-// Info identifies one closet.
 type Info struct {
 	ID     int64
-	Slug   string // its address on the site
+	Slug   string
 	Name   string
-	Pieces int // how many, without the removed ones
+	Pieces int
 }
 
-// Directory knows which closets exist, whose they are, and where the pieces of
-// each one are kept.
 type Directory interface {
 	Closets(ctx context.Context) ([]Info, error)
-	// ClosetOf returns ErrNoCloset if the user has none.
 	ClosetOf(ctx context.Context, email string) (Info, error)
 	CreateCloset(ctx context.Context, slug, name string) error
 	RenameCloset(ctx context.Context, old, slug, name string) error
-	// Assign gives a user a closet, instead of the one they had.
 	Assign(ctx context.Context, email, slug string) error
-	// Pieces reaches only the pieces and history of that closet.
 	Pieces(closetID int64) Pieces
+	Changes(closetID int64) Changes
 }
 
-// Albums keeps the photos of each closet apart.
 type Albums interface {
 	Album(closetID int64) (Photos, error)
 }
 
-// Closets opens the closet of whoever is asking. Everything done to a Closet
-// stays inside it.
 type Closets struct {
 	dir    Directory
 	albums Albums
@@ -52,7 +44,6 @@ func NewClosets(dir Directory, albums Albums) *Closets { return &Closets{dir, al
 
 func (c *Closets) List(ctx context.Context) ([]Info, error) { return c.dir.Closets(ctx) }
 
-// Of opens the closet of the user with this verified e-mail.
 func (c *Closets) Of(ctx context.Context, email string) (*Closet, error) {
 	info, err := c.dir.ClosetOf(ctx, cleanEmail(email))
 	if err != nil {
@@ -61,7 +52,6 @@ func (c *Closets) Of(ctx context.Context, email string) (*Closet, error) {
 	return c.open(info)
 }
 
-// At opens the closet with this address, for whoever can see the site.
 func (c *Closets) At(ctx context.Context, slug string) (*Closet, error) {
 	all, err := c.dir.Closets(ctx)
 	if err != nil {
@@ -79,11 +69,11 @@ func (c *Closets) open(info Info) (*Closet, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Closet{Info: info, pieces: c.dir.Pieces(info.ID), photos: photos}, nil
+	return &Closet{Info: info, pieces: c.dir.Pieces(info.ID), changes: c.dir.Changes(info.ID), photos: photos}, nil
 }
 
 func (c *Closets) Create(ctx context.Context, slug, name string) error {
-	name = tidy(name)
+	name = strings.TrimSpace(name)
 	if !validCloset(slug, name) {
 		return ErrBadCloset
 	}
@@ -91,7 +81,7 @@ func (c *Closets) Create(ctx context.Context, slug, name string) error {
 }
 
 func (c *Closets) Rename(ctx context.Context, old, slug, name string) error {
-	name = tidy(name)
+	name = strings.TrimSpace(name)
 	if !validCloset(slug, name) {
 		return ErrBadCloset
 	}
@@ -109,7 +99,7 @@ func (c *Closets) Assign(ctx context.Context, email, slug string) error {
 var slugFormat = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
 
 func validCloset(slug, name string) bool {
-	return slugFormat.MatchString(slug) && len(slug) <= 40 && slug != "static" && name != "" && len(name) <= maxText
+	return slugFormat.MatchString(slug) && len(slug) <= 40 && slug != "static" && name != "" && len(name) <= 200
 }
 
 func cleanEmail(s string) string { return strings.ToLower(strings.TrimSpace(s)) }

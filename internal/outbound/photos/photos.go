@@ -1,4 +1,3 @@
-// Package photos validates, normalizes and stores clothing photos.
 package photos
 
 import (
@@ -8,7 +7,7 @@ import (
 	"image"
 	"image/color"
 	"image/jpeg"
-	_ "image/png" // register the PNG decoder
+	_ "image/png"
 	"io/fs"
 	"net/http"
 	"os"
@@ -37,7 +36,6 @@ var (
 	_ domain.Photos = album{}
 )
 
-// Store keeps photos as JPEG files, in one directory per closet.
 type Store struct {
 	root *os.Root
 	// Decoding a phone photo takes hundreds of MB; do one at a time.
@@ -60,8 +58,6 @@ func Open(dir string) (*Store, error) {
 	return s, nil
 }
 
-// adoptLoose moves the photos from before there were several closets to the
-// first one.
 func (s *Store) adoptLoose() error {
 	files, err := fs.ReadDir(s.root.FS(), ".")
 	if err != nil {
@@ -82,7 +78,6 @@ func (s *Store) adoptLoose() error {
 	return nil
 }
 
-// Album returns the photos of one closet.
 func (s *Store) Album(closetID int64) (domain.Photos, error) {
 	dir := strconv.FormatInt(closetID, 10)
 	return album{s, dir + "/"}, s.root.MkdirAll(dir, 0o750)
@@ -107,7 +102,6 @@ func (s album) Save(id string, raw []byte) error {
 	if err != nil {
 		return err
 	}
-	// Write then rename, so a crash can't leave a half-written photo.
 	tmp := s.dir + id + ".tmp"
 	if err := s.root.WriteFile(tmp, out, 0o640); err != nil {
 		return err
@@ -119,7 +113,6 @@ func (s album) Save(id string, raw []byte) error {
 	return nil
 }
 
-// Load returns the stored JPEG.
 func (s album) Load(id string) ([]byte, error) {
 	if !validID.MatchString(id) {
 		return nil, domain.ErrPhotoNotFound
@@ -131,7 +124,6 @@ func (s album) Load(id string) ([]byte, error) {
 	return b, err
 }
 
-// Check returns ErrPhotoNotFound unless a photo is stored under id.
 func (s album) Check(id string) error {
 	if !validID.MatchString(id) {
 		return domain.ErrPhotoNotFound

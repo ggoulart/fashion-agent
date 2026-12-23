@@ -33,13 +33,13 @@ func TestClosetsDontMix(t *testing.T) {
 	if _, err := two.Update(t.Context(), 2, rename); !errors.Is(err, domain.ErrPieceNotFound) {
 		t.Errorf("reached a piece of the other closet: %v", err)
 	}
-	if _, err := two.FindChange(t.Context(), hers.ID); !errors.Is(err, domain.ErrChangeNotFound) {
+	if _, err := two.Changes(two.id).Find(t.Context(), hers.ID); !errors.Is(err, domain.ErrChangeNotFound) {
 		t.Errorf("reached a change of the other closet: %v", err)
 	}
 	for c, want := range map[closet][]int{one: {2, 2, 1}, two: {1, 2, 2}} {
 		pieces, err1 := c.List(t.Context(), false)
-		all, err2 := c.History(t.Context(), 0, 10)
-		first, err3 := c.History(t.Context(), 1, 10)
+		all, err2 := c.Changes(c.id).Latest(t.Context(), 0, 10)
+		first, err3 := c.Changes(c.id).Latest(t.Context(), 1, 10)
 		if got := []int{len(pieces), len(all), len(first)}; !reflect.DeepEqual(got, want) || errors.Join(err1, err2, err3) != nil {
 			t.Errorf("closet %d has %v, want %v (%v)", c.id, got, want, errors.Join(err1, err2, err3))
 		}

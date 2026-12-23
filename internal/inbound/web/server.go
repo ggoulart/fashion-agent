@@ -1,5 +1,3 @@
-// Package web is the closet's site: read-only pages rendered here, for the home
-// network. Changes are made through the agent.
 package web
 
 import (
@@ -27,8 +25,6 @@ type site struct {
 	pages   map[string]*template.Template
 }
 
-// NewHandler serves the whole site: a list of closets, and each one under its
-// own address. It has no login: whoever reaches it can see every piece.
 func NewHandler(closets *domain.Closets, log *slog.Logger) (http.Handler, error) {
 	s := &site{closets: closets, log: log, pages: map[string]*template.Template{}}
 	static, err := fs.Sub(files, "static")
@@ -80,12 +76,8 @@ type closetsPage struct {
 	Closets []domain.Info
 }
 
-// lastCloset is the cookie with the address of the closet this browser last
-// opened. It only saves a tap: it gives access to nothing.
 const lastCloset = "closet"
 
-// showClosets goes straight to the last closet opened, or lists them all if
-// there is none or the address is /?lista.
 func (s *site) showClosets(w http.ResponseWriter, r *http.Request) {
 	all, err := s.closets.List(r.Context())
 	if err != nil {
@@ -95,7 +87,7 @@ func (s *site) showClosets(w http.ResponseWriter, r *http.Request) {
 	last, _ := r.Cookie(lastCloset)
 	for _, c := range all {
 		if len(all) == 1 || last != nil && last.Value == c.Slug && !r.URL.Query().Has("lista") {
-			w.Header().Set("Cache-Control", "no-cache") // the answer changes
+			w.Header().Set("Cache-Control", "no-cache")
 			http.Redirect(w, r, "/"+c.Slug+"/", http.StatusFound)
 			return
 		}
@@ -103,7 +95,6 @@ func (s *site) showClosets(w http.ResponseWriter, r *http.Request) {
 	s.render(w, http.StatusOK, "closets", closetsPage{"Closets", all})
 }
 
-// in opens the closet named in the address for the page.
 func (s *site) in(show func(http.ResponseWriter, *http.Request, *domain.Closet)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		c, err := s.closets.At(r.Context(), r.PathValue("closet"))
@@ -172,7 +163,6 @@ func (s *site) showPhoto(w http.ResponseWriter, r *http.Request, c *domain.Close
 		return
 	}
 	w.Header().Set("Content-Type", "image/jpeg")
-	// A photo never changes: another picture gets another ID.
 	w.Header().Set("Cache-Control", "private, max-age=31536000, immutable")
 	w.Write(b)
 }
@@ -189,7 +179,7 @@ func (s *site) fail(w http.ResponseWriter, err error) {
 }
 
 func (s *site) render(w http.ResponseWriter, status int, page string, data any) {
-	var b bytes.Buffer // so that a failure halfway doesn't send half a page
+	var b bytes.Buffer
 	if err := s.pages[page].ExecuteTemplate(&b, "layout", data); err != nil {
 		s.log.Error("render", "page", page, "err", err)
 		http.Error(w, "erro ao montar a página", http.StatusInternalServerError)

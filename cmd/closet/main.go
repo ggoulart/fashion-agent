@@ -1,5 +1,3 @@
-// Command closet serves the closet's site and its MCP endpoint, each on its
-// own address: only the second one may be reached from outside the home.
 package main
 
 import (
@@ -117,7 +115,6 @@ func run(log *slog.Logger) error {
 	}
 	log.Info("listening", "site", cfg.siteAddr, "mcp", cfg.addr, "auth", !cfg.noAuth, "upload_links", cfg.uploads)
 
-	// If one server stops, so does the other.
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	errs := make(chan error, 2)
@@ -173,7 +170,6 @@ func newMux(ctx context.Context, cfg config, closets *domain.Closets, log *slog.
 	return mux, nil
 }
 
-// giveLocalAccess lets the unauthenticated local mode use the first closet.
 func giveLocalAccess(ctx context.Context, closets *domain.Closets) error {
 	if _, err := closets.Of(ctx, mcp.LocalAccount); !errors.Is(err, domain.ErrNoCloset) {
 		return err
@@ -198,7 +194,6 @@ const usage = `usage:
   closet rename ADDRESS ADDRESS NAME  change a closet's address and name
   closet assign EMAIL ADDRESS         choose the closet a user's agent opens`
 
-// manage runs a command on the database. It may be used while serving.
 func manage(out io.Writer, dataDir string, args []string) error {
 	want := map[string]int{"list": 1, "create": 3, "rename": 4, "assign": 3}[args[0]]
 	if want != len(args) {
@@ -228,7 +223,6 @@ func manage(out io.Writer, dataDir string, args []string) error {
 	return err
 }
 
-// healthcheck lets the shell-less container image check itself.
 func healthcheck() int {
 	_, port, err := net.SplitHostPort(os.Getenv("CLOSET_MCP_ADDR"))
 	if err != nil {

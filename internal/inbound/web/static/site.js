@@ -1,18 +1,14 @@
-// The site works without this file; it only makes some things nicer.
 {
-  // Without this, the button goes to the page that lists the closets.
   const menu = document.querySelector('#menu');
   if (menu) {
     document.querySelector('.open-menu').addEventListener('click', e => { e.preventDefault(); menu.showModal(); });
     menu.querySelector('button').addEventListener('click', () => menu.close());
     menu.addEventListener('click', e => { if (e.target === menu && e.clientX > menu.getBoundingClientRect().right) menu.close(); });
-    // The closet already open: nothing to load.
     menu.querySelector('[aria-current]').addEventListener('click', e => { e.preventDefault(); menu.close(); });
     // Coming back to this page must not find the menu open.
     addEventListener('pagehide', () => menu.close());
   }
 
-  // Going back keeps the filters and the scroll position.
   const back = document.querySelector('[data-back]');
   if (back && document.referrer.startsWith(location.origin + '/')) {
     back.addEventListener('click', e => { e.preventDefault(); history.back(); });

@@ -34,7 +34,6 @@ type access struct {
 	key *rsa.PrivateKey
 }
 
-// fakeAccess serves signing keys the way Cloudflare Access does.
 func fakeAccess(t *testing.T) *access {
 	key, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {
@@ -303,8 +302,6 @@ func TestPieceTools(t *testing.T) {
 	}
 }
 
-// Two people use the agent; whatever one of them asks for, the other's closet is
-// out of reach.
 func TestEachUserOnlyReachesTheirCloset(t *testing.T) {
 	a := fakeAccess(t)
 	srv := start(t, config{teamDomain: a.URL, aud: aud, uploads: true})
@@ -347,7 +344,7 @@ func TestEachUserOnlyReachesTheirCloset(t *testing.T) {
 	if !call(t, his, "editar_peca", map[string]any{"id": 1, "adicionar_fotos": []string{photoID}}).IsError {
 		t.Error("he used her photo")
 	}
-	result(his, "remover_peca", map[string]any{"id": 1}) // his number 1, not hers
+	result(his, "remover_peca", map[string]any{"id": 1})
 	if h := result(his, "historico", nil)["mudancas"].([]any); len(h) != 2 {
 		t.Errorf("he sees %d changes, want 2", len(h))
 	}

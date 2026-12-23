@@ -13,7 +13,6 @@ import (
 	"github.com/ggoulart/fashion-agent/internal/domain"
 )
 
-// open returns the first closet of the database, creating it if needed.
 func open(t *testing.T, path string) closet {
 	t.Helper()
 	s, err := Open(path)
@@ -78,17 +77,17 @@ func TestEverythingSurvivesReopening(t *testing.T) {
 		added.After.ID:     {edited, added},
 		added.After.ID + 9: {},
 	} {
-		if got, err := s.History(t.Context(), n, 10); err != nil || !reflect.DeepEqual(got, want) {
+		if got, err := s.Changes(s.id).Latest(t.Context(), n, 10); err != nil || !reflect.DeepEqual(got, want) {
 			t.Errorf("History(%d) = %+v, %v", n, got, err)
 		}
 	}
-	if got, _ := s.History(t.Context(), 0, 1); len(got) != 1 {
+	if got, _ := s.Changes(s.id).Latest(t.Context(), 0, 1); len(got) != 1 {
 		t.Errorf("limit ignored: %d entries", len(got))
 	}
-	if got, err := s.FindChange(t.Context(), edited.ID); err != nil || !reflect.DeepEqual(got, edited) {
+	if got, err := s.Changes(s.id).Find(t.Context(), edited.ID); err != nil || !reflect.DeepEqual(got, edited) {
 		t.Errorf("FindChange = %+v, %v", got, err)
 	}
-	if _, err := s.FindChange(t.Context(), 999); !errors.Is(err, domain.ErrChangeNotFound) {
+	if _, err := s.Changes(s.id).Find(t.Context(), 999); !errors.Is(err, domain.ErrChangeNotFound) {
 		t.Errorf("unknown change: %v", err)
 	}
 }
@@ -108,7 +107,7 @@ func TestRefusedUpdateChangesNothing(t *testing.T) {
 		t.Errorf("unknown piece: %v", err)
 	}
 	ps, _ := s.List(t.Context(), false)
-	h, _ := s.History(t.Context(), 0, 10)
+	h, _ := s.Changes(s.id).Latest(t.Context(), 0, 10)
 	if len(ps) != 1 || ps[0].Name != "Saia" || len(h) != 1 {
 		t.Errorf("pieces %+v, history %+v", ps, h)
 	}
@@ -130,7 +129,6 @@ func TestTextColumnsBecomeCategories(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	// The history has a version 1 entry, still without the link.
 	if _, err := tx.Exec(`
 		INSERT INTO pieces VALUES (7,'Saia','saia','Preto e branco','Calor, meia estação','Fashion, dia a dia','Zara','d','["y","x"]',0,'https://a.example','A');
 		INSERT INTO pieces VALUES (9,'Meia','','','','','','','[]',1,'','');
@@ -151,7 +149,7 @@ func TestTextColumnsBecomeCategories(t *testing.T) {
 		Occasions: []string{"Dia a dia"}, Brand: "Zara", Details: map[string]string{}, Photos: []string{}}
 	now := domain.Piece{ID: 7, Name: "Saia", Type: "saia", Colors: []string{"Preto", "Branco"}, Weathers: []string{"Calor", "Meia estação"},
 		Occasions: []string{"Fashion", "Dia a dia"}, Brand: "Zara", Doubt: "d", Link: "https://a.example", LinkText: "A", Details: map[string]string{}, Photos: []string{"y", "x"}}
-	for range 2 { // the second time there is nothing left to migrate
+	for range 2 {
 		s := open(t, path)
 		if ps, err := s.List(t.Context(), false); err != nil || !reflect.DeepEqual(ps, []domain.Piece{now}) {
 			t.Fatalf("pieces = %+v, %v", ps, err)
@@ -159,8 +157,7 @@ func TestTextColumnsBecomeCategories(t *testing.T) {
 		if ps, err := s.List(t.Context(), true); err != nil || len(ps) != 1 || ps[0].ID != 9 {
 			t.Fatalf("removed pieces = %+v, %v", ps, err)
 		}
-		// Undo compares the history with the piece, so both must read the same.
-		c, err := s.FindChange(t.Context(), 2)
+		c, err := s.Changes(s.id).Find(t.Context(), 2)
 		if err != nil || !reflect.DeepEqual(c.After, now) || !reflect.DeepEqual(*c.Before, first) {
 			t.Fatalf("change = %+v, %v", c, err)
 		}
@@ -193,7 +190,7 @@ func TestPriceLeavesTheLinkText(t *testing.T) {
 		"Vestido · €43 (antes €72)":        {LinkText: "Vestido", PriceCents: 4300},
 		"A · B · €31,05 (preço cheio €42)": {LinkText: "A · B", PriceCents: 3105},
 		"Loja":              {LinkText: "Loja"},
-		"Loja · €20 ou €30": {LinkText: "Loja · €20 ou €30"}, // unclear, so left alone
+		"Loja · €20 ou €30": {LinkText: "Loja · €20 ou €30"},
 		"":                  {},
 	}
 	for text := range want {
@@ -222,8 +219,7 @@ func TestPriceLeavesTheLinkText(t *testing.T) {
 		if w := want[p.Name]; p.LinkText != w.LinkText || p.PriceCents != w.PriceCents {
 			t.Errorf("%q became %q, %d", p.Name, p.LinkText, p.PriceCents)
 		}
-		// Undo compares the history with the piece, so both must read the same.
-		if h, err := s.History(t.Context(), p.ID, 1); err != nil || !reflect.DeepEqual(h[0].After, p) || h[0].Before.PriceCents != 0 {
+		if h, err := s.Changes(s.id).Latest(t.Context(), p.ID, 1); err != nil || !reflect.DeepEqual(h[0].After, p) || h[0].Before.PriceCents != 0 {
 			t.Errorf("history of %q = %+v, %v", p.Name, h, err)
 		}
 	}
@@ -254,7 +250,7 @@ func TestCategoriesKeepOneSpelling(t *testing.T) {
 	if !errors.Is(err, domain.ErrNoChange) {
 		t.Errorf("another spelling of the same brand: %v", err)
 	}
-	if h, _ := s.History(t.Context(), 0, 10); len(h) != 2 {
+	if h, _ := s.Changes(s.id).Latest(t.Context(), 0, 10); len(h) != 2 {
 		t.Errorf("history has %d entries", len(h))
 	}
 }

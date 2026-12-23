@@ -6,7 +6,6 @@ import (
 	"errors"
 )
 
-// MaxPhotoBytes is the largest encoded image accepted.
 const MaxPhotoBytes = 15 << 20
 
 var (
@@ -15,9 +14,8 @@ var (
 	ErrPhotoNotFound    = errors.New("foto não encontrada")
 )
 
-// NewPhotoID returns an unguessable photo ID: 32 hex digits.
 func NewPhotoID() string {
 	b := make([]byte, 16)
-	rand.Read(b) // never fails
+	rand.Read(b)
 	return hex.EncodeToString(b)
 }

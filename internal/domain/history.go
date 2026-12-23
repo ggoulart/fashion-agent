@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"context"
 	"errors"
 	"reflect"
 	"time"
@@ -20,7 +21,6 @@ const (
 	Undid   Action = "desfez"
 )
 
-// Change is one entry of the history. Before is nil when the piece was created.
 type Change struct {
 	ID     int64
 	When   time.Time
@@ -30,13 +30,31 @@ type Change struct {
 	After  Piece
 }
 
-// revert returns the piece as it was before c, unless something else has
-// happened to it since.
+type Changes interface {
+	Latest(ctx context.Context, pieceID int64, limit int) ([]Change, error)
+	Find(ctx context.Context, id int64) (Change, error)
+}
+
+func (c *Closet) History(ctx context.Context, id int64, limit int) ([]Change, error) {
+	return c.changes.Latest(ctx, id, limit)
+}
+
+func (c *Closet) Undo(ctx context.Context, who string, changeID int64) (Change, error) {
+	old, err := c.changes.Find(ctx, changeID)
+	if err != nil {
+		return Change{}, err
+	}
+	return c.pieces.Update(ctx, old.After.ID, func(now Piece) (Change, error) {
+		back, err := old.revert(now)
+		return change(who, Undid, &now, back), err
+	})
+}
+
 func (c Change) revert(now Piece) (Piece, error) {
 	if !reflect.DeepEqual(now, c.After) {
 		return Piece{}, ErrConflict
 	}
-	if c.Before == nil { // undoing a creation
+	if c.Before == nil {
 		now.Removed = true
 		return now, nil
 	}

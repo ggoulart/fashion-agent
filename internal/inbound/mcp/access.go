@@ -13,12 +13,6 @@ import (
 
 const accessHeader = "Cf-Access-Jwt-Assertion"
 
-// RequireAccess only lets through requests carrying a valid Cloudflare Access
-// token for this application, so nothing that reaches the port another way
-// (the Docker network, a misconfigured tunnel) can skip the login.
-//
-// teamDomain is https://<team>.cloudflareaccess.com; aud is the application's
-// AUD tag. ctx bounds the lifetime of the signing-key fetches.
 func RequireAccess(ctx context.Context, teamDomain, aud string) func(http.Handler) http.Handler {
 	teamDomain = strings.TrimRight(teamDomain, "/")
 	ctx = oidc.ClientContext(ctx, &http.Client{Timeout: 10 * time.Second})

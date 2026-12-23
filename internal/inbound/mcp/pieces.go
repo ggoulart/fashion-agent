@@ -8,8 +8,6 @@ import (
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-// The structs below fix the names Claude sees. Those converted to a domain
-// type must keep its fields, in the same order.
 type (
 	piece struct {
 		ID         int64             `json:"id" jsonschema:"o número da peça, que a pessoa vê no site"`
@@ -107,7 +105,6 @@ func toChange(c domain.Change) change {
 func addPieceTools(s *sdk.Server, cfg Config) {
 	no, yes := false, true
 	readOnly := &sdk.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: &no}
-	// Every change can be undone, so only removal asks to be treated as destructive.
 	writes := &sdk.ToolAnnotations{DestructiveHint: &no, OpenWorldHint: &no}
 	removes := &sdk.ToolAnnotations{DestructiveHint: &yes, OpenWorldHint: &no}
 
@@ -144,10 +141,11 @@ func addPieceTools(s *sdk.Server, cfg Config) {
 		if err != nil {
 			return nil, change{}, err
 		}
-		return done(closet.Add(ctx, account(req), domain.Piece{
-			Name: in.Name, Type: in.Type, Colors: in.Colors, Weathers: in.Weathers, Occasions: in.Occasions,
-			Brand: in.Brand, Doubt: in.Doubt, Link: in.Link, LinkText: in.LinkText, PriceCents: in.PriceCents, Details: in.Details, Official: in.Official, Photos: in.Photos,
-		}))
+		p, err := in.piece()
+		if err != nil {
+			return nil, change{}, err
+		}
+		return done(closet.Add(ctx, account(req), p))
 	})
 
 	sdk.AddTool(s, &sdk.Tool{
@@ -158,10 +156,11 @@ func addPieceTools(s *sdk.Server, cfg Config) {
 		if err != nil {
 			return nil, change{}, err
 		}
-		return done(closet.Edit(ctx, account(req), in.ID, domain.Edit{
-			Name: in.Name, Type: in.Type, Colors: in.Colors, Weathers: in.Weathers, Occasions: in.Occasions,
-			Brand: in.Brand, Doubt: in.Doubt, Link: in.Link, LinkText: in.LinkText, PriceCents: in.PriceCents, Details: in.Details, Official: in.Official, AddPhotos: in.AddPhotos, RemovePhotos: in.RemovePhotos,
-		}))
+		e, err := in.edit()
+		if err != nil {
+			return nil, change{}, err
+		}
+		return done(closet.Edit(ctx, account(req), in.ID, e))
 	})
 
 	sdk.AddTool(s, &sdk.Tool{
@@ -183,7 +182,7 @@ func addPieceTools(s *sdk.Server, cfg Config) {
 		if err != nil {
 			return nil, history{}, err
 		}
-		changes, err := closet.History(ctx, in.ID, in.Limit)
+		changes, err := closet.History(ctx, in.ID, in.limit())
 		if err != nil {
 			return nil, history{}, publicError(cfg.Logger, err)
 		}
@@ -206,8 +205,6 @@ func addPieceTools(s *sdk.Server, cfg Config) {
 	})
 }
 
-// closet opens the closet of the person who logged in. It is the only way the
-// tools reach one, and nothing Claude sends can choose another.
 func (cfg Config) closet(ctx context.Context, req *sdk.CallToolRequest) (*domain.Closet, error) {
 	c, err := cfg.Closets.Of(ctx, account(req))
 	if err != nil {
@@ -216,10 +213,8 @@ func (cfg Config) closet(ctx context.Context, req *sdk.CallToolRequest) (*domain
 	return c, nil
 }
 
-// LocalAccount stands for whoever connects when the login is turned off.
 const LocalAccount = "local@localhost"
 
-// account is the e-mail Cloudflare Access verified for this request.
 func account(req *sdk.CallToolRequest) string {
 	if req.Extra != nil && req.Extra.TokenInfo != nil {
 		if email, _ := req.Extra.TokenInfo.Extra["email"].(string); email != "" {
@@ -229,9 +224,8 @@ func account(req *sdk.CallToolRequest) string {
 	return LocalAccount
 }
 
-// publicErrors carry messages written for the person.
 var publicErrors = []error{
-	domain.ErrPieceNotFound, domain.ErrNoChange, domain.ErrNoName, domain.ErrTextTooLong, domain.ErrBadLink, domain.ErrBadPrice, domain.ErrTooManyNames, domain.ErrTooManyDetails, domain.ErrTooManyPhotos,
+	domain.ErrPieceNotFound, domain.ErrNoChange, domain.ErrNoName, domain.ErrBadLink, domain.ErrBadPrice, domain.ErrTooManyNames, domain.ErrTooManyDetails, domain.ErrTooManyPhotos,
 	domain.ErrChangeNotFound, domain.ErrConflict, domain.ErrNoCloset,
 	domain.ErrPhotoUnsupported, domain.ErrPhotoTooLarge, domain.ErrPhotoNotFound,
 }

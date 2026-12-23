@@ -69,7 +69,6 @@ func (u *Uploads) valid(token string) bool {
 	return ok && u.now().Before(t.expires)
 }
 
-// take removes the ticket so that two concurrent uploads can't both use it.
 func (u *Uploads) take(token string) (ticket, bool) {
 	u.mu.Lock()
 	defer u.mu.Unlock()

@@ -16,7 +16,6 @@ const (
 	others = "Outros"
 )
 
-// groups are the sections of the page, in order. Any other type goes to others.
 var groups = []struct {
 	name  string
 	types []string
@@ -41,8 +40,6 @@ func groupOf(p domain.Piece) string {
 
 const noBrand = "Sem marca"
 
-// dimensions are the filters. A piece passes one if it has any of the chosen
-// values, and must pass them all.
 var dimensions = []struct {
 	key, label string
 	values     func(domain.Piece) []string
@@ -82,21 +79,20 @@ type (
 		Current            bool
 	}
 	closetPage struct {
-		Menu              []menuItem // empty if there is nothing to choose
-		Title             string     // the closet's name
+		Menu              []menuItem
+		Title             string
 		Tabs              []link
 		Tab, Group, Text  string
 		Dimensions        []dimension
-		Chosen            []link // each one goes to the page without that filter
+		Chosen            []link
 		ClearURL, BackURL string
 		Looks             bool
 		Sections          []section
-		Grid              bool // one section, shown whole
+		Grid              bool
 		Shown, Total      int
 	}
 )
 
-// newClosetPage uses addresses relative to the closet's own, /name/.
 func newClosetPage(name string, all []domain.Piece, q url.Values) closetPage {
 	page := closetPage{Title: name, Tab: q.Get("aba"), Text: strings.TrimSpace(q.Get("busca")), Total: len(all)}
 	for _, t := range []struct{ key, label string }{{"", "Tudo"}, {"roupas", "Roupas"}, {"calcados", "Calçados"}, {"looks", "Looks"}} {
@@ -146,7 +142,6 @@ func newClosetPage(name string, all []domain.Piece, q url.Values) closetPage {
 	}
 	page.ClearURL = pageURL("aba", page.Tab, "grupo", page.Group)
 
-	// Pieces with the shop's photo come first, as in a shop window.
 	slices.SortStableFunc(found, func(a, b domain.Piece) int {
 		return cmp.Or(btoi(b.Official)-btoi(a.Official), cmp.Compare(a.ID, b.ID))
 	})
@@ -179,7 +174,6 @@ func newMenu(all []domain.Info, current int64) []menuItem {
 	}
 	var out []menuItem
 	for _, c := range all {
-		// The menu's title already says "Closets".
 		name := cmp.Or(strings.TrimPrefix(c.Name, "Closet "), c.Name)
 		first, _ := utf8.DecodeRuneInString(name)
 		out = append(out, menuItem{name, strings.ToUpper(string(first)), "/" + c.Slug + "/", c.Pieces, c.ID == current})
@@ -201,7 +195,6 @@ func cards(ps []domain.Piece) []card {
 
 func photoURL(id string) string { return "fotos/" + id + ".jpg" }
 
-// pageURL is the closet page with these parameters, leaving out the empty ones.
 func pageURL(params ...string) string {
 	q := url.Values{}
 	for i := 0; i < len(params); i += 2 {

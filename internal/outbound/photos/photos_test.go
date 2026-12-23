@@ -16,7 +16,6 @@ import (
 	"github.com/ggoulart/fashion-agent/internal/domain"
 )
 
-// leftRed is w x h with a red left half and a blue right half.
 func leftRed(w, h int) *image.RGBA {
 	m := image.NewRGBA(image.Rect(0, 0, w, h))
 	for y := range h {
@@ -68,13 +67,12 @@ func openAlbum(t *testing.T, s *Store, closetID int64) domain.Photos {
 
 func TestAlbumsDontMix(t *testing.T) {
 	dir, old, id := t.TempDir(), domain.NewPhotoID(), domain.NewPhotoID()
-	// From before there were albums; anything else stays where it is.
 	for name, content := range map[string]string{old + ".jpg": "old", "notes.jpg": "x"} {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
-	for range 2 { // the second time there is nothing left to move
+	for range 2 {
 		s, err := Open(dir)
 		if err != nil {
 			t.Fatal(err)
@@ -129,7 +127,6 @@ func TestSaveShrinksRotatesAndDropsMetadata(t *testing.T) {
 }
 
 func TestOrient(t *testing.T) {
-	// Where the source's top-left pixel of a 3x2 image ends up.
 	want := map[int]image.Point{1: {0, 0}, 2: {2, 0}, 3: {2, 1}, 4: {0, 1}, 5: {0, 0}, 6: {1, 0}, 7: {1, 2}, 8: {0, 2}}
 	for o, p := range want {
 		src := image.NewRGBA(image.Rect(0, 0, 3, 2))
@@ -163,7 +160,6 @@ func TestSaveRejects(t *testing.T) {
 	}
 }
 
-// pngClaiming returns a tiny PNG whose header declares the given size.
 func pngClaiming(t *testing.T, w, h uint32) []byte {
 	t.Helper()
 	var buf bytes.Buffer

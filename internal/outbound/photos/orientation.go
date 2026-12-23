@@ -5,8 +5,6 @@ import (
 	"image"
 )
 
-// orientation returns the EXIF orientation (1-8) of a JPEG, or 1 if absent.
-// Phones store portrait photos sideways and rely on this tag.
 func orientation(b []byte) int {
 	if len(b) < 4 || b[0] != 0xFF || b[1] != 0xD8 {
 		return 1

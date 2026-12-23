@@ -7,14 +7,11 @@ import (
 	"github.com/ggoulart/fashion-agent/internal/domain"
 )
 
-// refs are the category rows a piece points to.
 type refs struct {
-	typeID, brandID             any // nil when empty
+	typeID, brandID             any
 	colors, weathers, occasions []int64
 }
 
-// resolve finds the categories of p, creating the new ones, and rewrites p with
-// the spelling already in use.
 func resolve(ctx context.Context, tx *sql.Tx, p *domain.Piece) (r refs, err error) {
 	for _, f := range []struct {
 		table string

@@ -15,9 +15,6 @@ const (
 //go:embed ui/foto.html
 var photoBox string
 
-// The official MCP Apps browser client, inlined so the photo box loads
-// nothing from the network and runs under Claude's default sandbox policy.
-//
 //go:embed ui/vendor/ext-apps-1.7.5.js
 var extApps string
 
