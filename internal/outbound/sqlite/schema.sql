@@ -1,8 +1,13 @@
+CREATE TABLE families (
+	id   INTEGER PRIMARY KEY,
+	name TEXT NOT NULL UNIQUE
+) STRICT;
 CREATE TABLE closets (
 	id          INTEGER PRIMARY KEY,
 	slug        TEXT NOT NULL UNIQUE,
 	name        TEXT NOT NULL,
-	tshirt_temp INTEGER CHECK (tshirt_temp BETWEEN 5 AND 35)
+	tshirt_temp INTEGER CHECK (tshirt_temp BETWEEN 5 AND 35),
+	family_id   INTEGER REFERENCES families(id)
 ) STRICT;
 CREATE TABLE users (
 	email     TEXT PRIMARY KEY,

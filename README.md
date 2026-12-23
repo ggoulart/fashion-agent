@@ -1,6 +1,6 @@
 # fashion-agent
 
-O closet: um guarda-roupa digital com site interno e um agente no app do Claude.
+O closet: um guarda-roupa digital com site e um agente no app do Claude.
 O site só mostra as peças; as mudanças são feitas pelo agente. Cada pessoa tem o seu closet.
 
 ## Rodar no Mac
@@ -9,7 +9,7 @@ O site só mostra as peças; as mudanças são feitas pelo agente. Cada pessoa t
     go test -race ./...
 
 O site fica em `http://127.0.0.1:8080` e o endpoint do agente em `http://127.0.0.1:8081/mcp`.
-Sem login, o agente só aceita endereço local.
+Sem login, os dois só aceitam endereço local.
 
 ## Organização
 
@@ -21,7 +21,8 @@ interfaces de `usecase/ports.go`. `domain` e `usecase` não conhecem o que está
 | `cmd/closet` | lê a configuração e liga as partes |
 | `internal/domain` | as regras: peça, categorias, mudanças e busca |
 | `internal/usecase` | o que se pode fazer com o closet, e as interfaces do banco e das fotos |
-| `internal/inbound/mcp` | ações do agente, login e caixa de foto |
+| `internal/inbound/access` | confere o login do Cloudflare Access |
+| `internal/inbound/mcp` | ações do agente e caixa de foto |
 | `internal/inbound/web` | site: rotas, páginas (`templates`) e CSS, fonte e JS (`static`) |
 | `internal/outbound/sqlite` | banco de dados |
 | `internal/outbound/photos` | arquivos de foto |
@@ -31,9 +32,10 @@ interfaces de `usecase/ports.go`. `domain` e `usecase` não conhecem o que está
 | Variável | Padrão | Uso |
 |---|---|---|
 | `CLOSET_ACCESS_TEAM_DOMAIN` | – | `https://<equipe>.cloudflareaccess.com` |
-| `CLOSET_ACCESS_AUD` | – | AUD da aplicação no Cloudflare Access |
+| `CLOSET_ACCESS_AUD` | – | AUD da aplicação do agente no Cloudflare Access |
+| `CLOSET_SITE_ACCESS_AUD` | – | AUD da aplicação do site no Cloudflare Access |
 | `CLOSET_MCP_ADDR` | `127.0.0.1:8081` (`:8081` no Docker) | endereço do MCP |
-| `CLOSET_SITE_ADDR` | `127.0.0.1:8080` | endereço do site; **não tem login**, então só na rede de casa |
+| `CLOSET_SITE_ADDR` | `127.0.0.1:8080` | endereço do site; só abre com o login do Cloudflare Access |
 | `CLOSET_DATA_DIR` | `data` (`/data` no Docker) | onde ficam o banco e as fotos |
 | `CLOSET_UPLOAD_LINKS` | desligado | `1` deixa o Claude enviar as fotos anexadas à conversa |
 | `CLOSET_PUBLIC_URL` | `http://127.0.0.1:8081` | base dos links de upload |
@@ -45,15 +47,17 @@ Allowed websites. Sem isso, resta a caixa de `adicionar_foto`.
 
 ## Closets e usuários
 
-No site, cada closet tem um endereço (`/nome/`) e o menu ☰ troca de um para o outro. `/` abre o
-último closet visto naquele navegador (guardado num cookie) ou, se não houver, a lista (`/?lista`). No agente, o e-mail
-verificado pelo login decide qual closet abre: nenhuma ação aceita escolher outro, e quem não
-tem closet é recusado. Sem login (modo local), o agente usa o primeiro closet.
+O e-mail verificado pelo login decide qual closet abre, no site e no agente. Nenhuma ação do agente
+aceita escolher outro, e quem não tem closet é recusado. No site, cada closet tem um endereço
+(`/nome/`); um que a pessoa não pode ver responde como se não existisse.
+Os closets da mesma família se veem no site, e só no site: o agente nunca sai do próprio.
+Sem login (modo local), os dois usam o primeiro closet.
 
     closet list
     closet create ENDEREÇO NOME
     closet rename ENDEREÇO NOVO-ENDEREÇO NOME
     closet tshirt ENDEREÇO GRAUS
+    closet family ENDEREÇO FAMÍLIA     # "" tira da família
     closet assign E-MAIL ENDEREÇO
 
 No servidor: `docker compose exec closet /closet list`. Pode rodar com o site no ar.

@@ -9,6 +9,7 @@ var (
 	ErrNoCloset  = UserError("esta conta ainda não tem um closet")
 	ErrBadCloset = UserError("o endereço do closet só aceita letras minúsculas, números e hífens, e o nome não pode ficar vazio")
 	ErrBadTemp   = UserError("a temperatura só de camiseta precisa ser de 5 a 35 °C")
+	ErrBadFamily = UserError("o nome da família é longo demais")
 	ErrBadEmail  = UserError("e-mail inválido")
 )
 
@@ -18,6 +19,12 @@ type Info struct {
 	Name string
 	// TshirtTemp is the lowest °C at which a T-shirt alone is enough; 0 if unknown.
 	TshirtTemp int64
+	Family     string // empty if the closet is in none
+}
+
+// MaySee is about the site only: an agent never leaves its own closet.
+func (i Info) MaySee(other Info) bool {
+	return i.ID == other.ID || i.Family != "" && i.Family == other.Family
 }
 
 type Summary struct {

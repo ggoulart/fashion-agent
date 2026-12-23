@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/ggoulart/fashion-agent/internal/domain"
+	"github.com/ggoulart/fashion-agent/internal/inbound/web"
 	"github.com/ggoulart/fashion-agent/internal/outbound/photos"
 	"github.com/ggoulart/fashion-agent/internal/outbound/sqlite"
 	"github.com/ggoulart/fashion-agent/internal/usecase"
@@ -30,12 +31,12 @@ import (
 
 const aud = "aud-do-closet"
 
-type access struct {
+type team struct {
 	*httptest.Server
 	key *rsa.PrivateKey
 }
 
-func fakeAccess(t *testing.T) *access {
+func fakeAccess(t *testing.T) *team {
 	key, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {
 		t.Fatal(err)
@@ -48,10 +49,10 @@ func fakeAccess(t *testing.T) *access {
 	})
 	s := httptest.NewServer(mux)
 	t.Cleanup(s.Close)
-	return &access{s, key}
+	return &team{s, key}
 }
 
-func (a *access) token(t *testing.T, key *rsa.PrivateKey, change map[string]any) string {
+func (a *team) token(t *testing.T, key *rsa.PrivateKey, change map[string]any) string {
 	t.Helper()
 	claims := map[string]any{
 		"iss": a.URL, "aud": []string{aud}, "sub": "u1", "email": "ela@example.com",
@@ -93,7 +94,7 @@ func start(t *testing.T, cfg config) *httptest.Server {
 	cfg.publicURL = "http://" + srv.Listener.Addr().String()
 	closets := usecase.NewClosets(pieces, store)
 	for user, slug := range map[string]string{"ela@example.com": "dela", " Ele@Example.com": "dele"} {
-		if err := errors.Join(closets.Create(t.Context(), slug, "Closet "+slug), closets.Assign(t.Context(), user, slug)); err != nil {
+		if err := errors.Join(closets.Create(t.Context(), slug, "Closet "+slug), closets.Assign(t.Context(), user, slug), closets.SetFamily(t.Context(), slug, "Casa")); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -420,16 +421,16 @@ func TestManage(t *testing.T) {
 		err := manage(&b, dir, args)
 		return b.String(), err
 	}
-	for _, args := range [][]string{{"create", "casa", "Closet da casa"}, {"rename", "casa", "praia", "Closet da praia"}, {"tshirt", "praia", "17"}, {"assign", "A@x.y", "praia"}} {
+	for _, args := range [][]string{{"create", "casa", "Closet da casa"}, {"rename", "casa", "praia", "Closet da praia"}, {"tshirt", "praia", "17"}, {"family", "praia", " Casa "}, {"assign", "A@x.y", "praia"}} {
 		if _, err := run(args...); err != nil {
 			t.Fatalf("%v: %v", args, err)
 		}
 	}
-	if out, err := run("list"); err != nil || out != "/praia\tCloset da praia\n" {
+	if out, err := run("list"); err != nil || out != "/praia\tCloset da praia\tCasa\n" {
 		t.Errorf("list = %q, %v", out, err)
 	}
 	for _, args := range [][]string{{"x"}, {"create", "a"}, {"create", "static", "X"}, {"create", "A b", "X"}, {"create", "b", " "}, {"create", "praia", "X"},
-		{"assign", "a@x.y", "casa"}, {"assign", "sem-arroba", "praia"}, {"rename", "casa", "b", "B"}, {"tshirt", "praia", "40"}, {"tshirt", "praia", "x"}, {"tshirt", "casa", "17"}} {
+		{"assign", "a@x.y", "casa"}, {"assign", "sem-arroba", "praia"}, {"rename", "casa", "b", "B"}, {"tshirt", "praia", "40"}, {"tshirt", "praia", "x"}, {"tshirt", "casa", "17"}, {"family", "casa", "X"}} {
 		if _, err := run(args...); err == nil {
 			t.Errorf("%v: accepted", args)
 		}
@@ -491,6 +492,97 @@ func TestUploadLinks(t *testing.T) {
 	}
 }
 
+func TestSiteLogin(t *testing.T) {
+	a := fakeAccess(t)
+	who := siteLogin(t.Context(), config{teamDomain: a.URL, aud: "aud-do-agente", siteAud: aud})
+	other, _ := rsa.GenerateKey(rand.Reader, 2048)
+	for name, tc := range map[string]struct{ header, value, want string }{
+		"valid":            {"Cf-Access-Jwt-Assertion", a.token(t, a.key, nil), "ela@example.com"},
+		"missing":          {"X", "", ""},
+		"expired":          {"Cf-Access-Jwt-Assertion", a.token(t, a.key, map[string]any{"exp": time.Now().Add(-time.Hour).Unix()}), ""},
+		"the agent's":      {"Cf-Access-Jwt-Assertion", a.token(t, a.key, map[string]any{"aud": []string{"aud-do-agente"}}), ""},
+		"forged signature": {"Cf-Access-Jwt-Assertion", a.token(t, other, nil), ""},
+		"service token":    {"Cf-Access-Jwt-Assertion", a.token(t, a.key, map[string]any{"email": nil}), ""},
+		"just an email":    {"Cf-Access-Authenticated-User-Email", "ela@example.com", ""},
+	} {
+		r := httptest.NewRequest("GET", "/", nil)
+		r.Header.Set(tc.header, tc.value)
+		if got, err := who(r); got != tc.want || (err == nil) != (tc.want != "") {
+			t.Errorf("%s: %q, %v", name, got, err)
+		}
+	}
+}
+
+func TestFamiliesSeeEachOtherOnTheSite(t *testing.T) {
+	db, err := sqlite.Open(t.TempDir() + "/closet.db")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	album, err := photos.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer album.Close()
+	closets, ctx := usecase.NewClosets(db, album), t.Context()
+	photoOf := map[string]string{}
+	for slug, family := range map[string]string{"ana": "Casa", "beto": "Casa", "caio": "Outra", "duda": "", "eva": ""} {
+		if err := errors.Join(closets.Create(ctx, slug, "Closet "+slug), closets.Assign(ctx, slug+"@x.y", slug), closets.SetFamily(ctx, slug, family)); err != nil {
+			t.Fatal(err)
+		}
+		c, err := closets.At(ctx, slug)
+		if err != nil {
+			t.Fatal(err)
+		}
+		id := domain.NewPhotoID()
+		if err := c.SavePhoto(id, photo(t)); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := c.Add(ctx, "x", domain.Piece{Name: "Peça", Photos: []string{id}}); err != nil {
+			t.Fatal(err)
+		}
+		photoOf[slug] = id
+	}
+	h, err := web.NewHandler(closets, func(r *http.Request) (string, error) { return r.Header.Get("X-Test"), nil }, slog.New(slog.DiscardHandler))
+	if err != nil {
+		t.Fatal(err)
+	}
+	get := func(who, url string) *httptest.ResponseRecorder {
+		w, r := httptest.NewRecorder(), httptest.NewRequest("GET", url, nil)
+		r.Header.Set("X-Test", who+"@x.y")
+		h.ServeHTTP(w, r)
+		return w
+	}
+	check := func(sees map[string]string) {
+		t.Helper()
+		for who, seen := range sees {
+			list, home := get(who, "/?lista").Body.String(), get(who, "/"+who+"/").Body.String()
+			for slug, id := range photoOf {
+				may, want := strings.Contains(seen, slug), 404
+				if may {
+					want = 200
+				}
+				for _, url := range []string{"/" + slug + "/", "/" + slug + "/pecas/1", "/" + slug + "/fotos/" + id + ".jpg"} {
+					if code := get(who, url).Code; code != want {
+						t.Errorf("%s at %s = %d, want %d", who, url, code, want)
+					}
+				}
+				if strings.Contains(list, "Closet "+slug) != may || !may && strings.Contains(home, slug) {
+					t.Errorf("%s: wrong list or menu about %s", who, slug)
+				}
+			}
+			if code := get(who, "/"+who+"/fotos/"+photoOf["caio"]+".jpg").Code; who != "caio" && code != 404 {
+				t.Errorf("%s got another family's photo from their own closet: %d", who, code)
+			}
+		}
+	}
+	check(map[string]string{"ana": "ana beto", "beto": "ana beto", "caio": "caio", "duda": "duda", "eva": "eva"})
+	if err := closets.SetFamily(ctx, "beto", ""); err != nil {
+		t.Fatal(err)
+	}
+	check(map[string]string{"ana": "ana", "beto": "beto"})
+}
+
 func TestConfigFailsClosed(t *testing.T) {
 	env := func(kv ...string) func(string) string {
 		return func(k string) string {
@@ -504,17 +596,22 @@ func TestConfigFailsClosed(t *testing.T) {
 	}
 	bad := map[string]func(string) string{
 		"nothing set":        env(),
-		"no aud":             env("CLOSET_ACCESS_TEAM_DOMAIN", "https://t.cloudflareaccess.com"),
-		"plain http":         env("CLOSET_ACCESS_TEAM_DOMAIN", "http://t.cloudflareaccess.com", "CLOSET_ACCESS_AUD", "x"),
+		"no aud":             env("CLOSET_ACCESS_TEAM_DOMAIN", "https://t.cloudflareaccess.com", "CLOSET_SITE_ACCESS_AUD", "y"),
+		"no site aud":        env("CLOSET_ACCESS_TEAM_DOMAIN", "https://t.cloudflareaccess.com", "CLOSET_ACCESS_AUD", "x"),
+		"plain http":         env("CLOSET_ACCESS_TEAM_DOMAIN", "http://t.cloudflareaccess.com", "CLOSET_ACCESS_AUD", "x", "CLOSET_SITE_ACCESS_AUD", "y"),
 		"open to everyone":   env("CLOSET_INSECURE_NO_AUTH", "1", "CLOSET_MCP_ADDR", ":8081"),
 		"open to everyone 2": env("CLOSET_INSECURE_NO_AUTH", "1", "CLOSET_MCP_ADDR", "0.0.0.0:8081"),
+		"open site":          env("CLOSET_INSECURE_NO_AUTH", "1", "CLOSET_SITE_ADDR", ":8080"),
 	}
 	for name, get := range bad {
 		if _, err := loadConfig(get); err == nil {
 			t.Errorf("%s: accepted", name)
 		}
 	}
-	if _, err := loadConfig(env("CLOSET_INSECURE_NO_AUTH", "1")); err != nil {
-		t.Error(err)
+	for _, get := range []func(string) string{env("CLOSET_INSECURE_NO_AUTH", "1"),
+		env("CLOSET_ACCESS_TEAM_DOMAIN", "https://t.cloudflareaccess.com", "CLOSET_ACCESS_AUD", "x", "CLOSET_SITE_ACCESS_AUD", "y")} {
+		if _, err := loadConfig(get); err != nil {
+			t.Error(err)
+		}
 	}
 }

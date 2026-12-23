@@ -19,10 +19,11 @@ const usage = `usage:
   closet create ADDRESS NAME          create an empty closet
   closet rename ADDRESS ADDRESS NAME  change a closet's address and name
   closet tshirt ADDRESS DEGREES       set the lowest °C at which a T-shirt is enough
+  closet family ADDRESS NAME          put a closet in a family, whose closets see each other on the site ("" takes it out)
   closet assign EMAIL ADDRESS         choose the closet a user's agent opens`
 
 func manage(out io.Writer, dataDir string, args []string) error {
-	want := map[string]int{"list": 1, "create": 3, "rename": 4, "tshirt": 3, "assign": 3}[args[0]]
+	want := map[string]int{"list": 1, "create": 3, "rename": 4, "tshirt": 3, "family": 3, "assign": 3}[args[0]]
 	if want != len(args) {
 		return errors.New(usage)
 	}
@@ -42,6 +43,8 @@ func manage(out io.Writer, dataDir string, args []string) error {
 		if degrees, err = strconv.ParseInt(args[2], 10, 64); err == nil {
 			err = closets.SetTshirtTemp(ctx, args[1], degrees)
 		}
+	case "family":
+		err = closets.SetFamily(ctx, args[1], args[2])
 	case "assign":
 		err = closets.Assign(ctx, args[1], args[2])
 	}
@@ -50,7 +53,7 @@ func manage(out io.Writer, dataDir string, args []string) error {
 	}
 	all, err := closets.List(ctx)
 	for _, c := range all {
-		fmt.Fprintf(out, "/%s\t%s\n", c.Slug, c.Name)
+		fmt.Fprintf(out, "/%s\t%s\t%s\n", c.Slug, c.Name, c.Family)
 	}
 	return err
 }

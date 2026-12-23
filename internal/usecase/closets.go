@@ -2,6 +2,7 @@ package usecase
 
 import (
 	"context"
+	"slices"
 	"strings"
 
 	"github.com/ggoulart/fashion-agent/internal/domain"
@@ -26,6 +27,17 @@ func (c *Closets) Of(ctx context.Context, email string) (*Closet, error) {
 		return nil, err
 	}
 	return c.open(info), nil
+}
+
+// VisibleTo lists the closets a person may look at on the site. Their agent
+// reaches only the one from Of.
+func (c *Closets) VisibleTo(ctx context.Context, email string) ([]domain.Summary, error) {
+	own, err := c.Of(ctx, email)
+	if err != nil {
+		return nil, err
+	}
+	all, err := c.dir.Closets(ctx)
+	return slices.DeleteFunc(all, func(other domain.Summary) bool { return !own.MaySee(other.Info) }), err
 }
 
 func (c *Closets) At(ctx context.Context, slug string) (*Closet, error) {
@@ -61,6 +73,14 @@ func (c *Closets) SetTshirtTemp(ctx context.Context, slug string, degrees int64)
 		return err
 	}
 	return c.dir.SetTshirtTemp(ctx, slug, degrees)
+}
+
+func (c *Closets) SetFamily(ctx context.Context, slug, family string) error {
+	family = strings.TrimSpace(family)
+	if len(family) > 200 {
+		return domain.ErrBadFamily
+	}
+	return c.dir.SetFamily(ctx, slug, family)
 }
 
 func (c *Closets) Assign(ctx context.Context, email, slug string) error {

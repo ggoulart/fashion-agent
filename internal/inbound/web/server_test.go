@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -20,13 +21,25 @@ type fakeDir struct {
 	pieces  []domain.Piece
 }
 
-func (f fakeDir) Closets(context.Context) ([]domain.Summary, error) { return f.closets, nil }
+func (f fakeDir) Closets(context.Context) ([]domain.Summary, error) {
+	return slices.Clone(f.closets), nil
+}
 
 func (f fakeDir) ClosetAt(_ context.Context, slug string) (domain.Info, error) {
 	for _, c := range f.closets {
 		if c.Slug == slug {
 			return c.Info, nil
 		}
+	}
+	return domain.Info{}, domain.ErrNoCloset
+}
+
+func (f fakeDir) ClosetOf(_ context.Context, email string) (domain.Info, error) {
+	switch {
+	case email == "um@x.y":
+		return f.closets[0].Info, nil
+	case email == "outro@x.y" && len(f.closets) > 1:
+		return f.closets[1].Info, nil
 	}
 	return domain.Info{}, domain.ErrNoCloset
 }
@@ -74,28 +87,30 @@ var twoClosets = []domain.Summary{{Info: domain.Info{ID: 1, Slug: "um", Name: "C
 
 func get(t *testing.T, url string) (int, string, *httptest.ResponseRecorder) {
 	t.Helper()
-	return visit(t, twoClosets, "/um"+url)
+	return open(t, "um@x.y", "/um"+url)
 }
 
-func visit(t *testing.T, closets []domain.Summary, url string, cookies ...*http.Cookie) (int, string, *httptest.ResponseRecorder) {
+func open(t *testing.T, email, url string) (int, string, *httptest.ResponseRecorder) {
 	t.Helper()
-	h, err := NewHandler(usecase.NewClosets(fakeDir{closets: closets, pieces: []domain.Piece{
+	who := func(*http.Request) (string, error) {
+		if email == "" {
+			return "", errors.New("no login")
+		}
+		return email, nil
+	}
+	h, err := NewHandler(usecase.NewClosets(fakeDir{closets: twoClosets, pieces: []domain.Piece{
 		{ID: 1, Name: "Regata", Type: "Blusa", Colors: []string{"Preto"}, Weathers: []string{"Calor"}, Brand: "Adidas"},
 		{ID: 2, Name: "Blusa de lã", Type: "Tricô", Colors: []string{"Preto", "Branco"}, Weathers: []string{"Frio"}, Official: true,
 			Photos: []string{photoID, photoID}, Link: "https://www.loja.example/x?a=1&b=2", LinkText: "Tricô Loja", PriceCents: 3105,
 			Details: map[string]string{"Decote": "V", "Ajuste": "Slim", "Material": "lã"}},
 		{ID: 3, Name: `<script>alert(1)</script>`, Type: "Bota", Colors: []string{"Cinza"}, Weathers: []string{"Frio"}},
 		{ID: 14, Name: "Capa"},
-	}}, fakeAlbums{}), slog.New(slog.DiscardHandler))
+	}}, fakeAlbums{}), who, slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatal(err)
 	}
 	w := httptest.NewRecorder()
-	r := httptest.NewRequest("GET", url, nil)
-	for _, c := range cookies {
-		r.AddCookie(c)
-	}
-	h.ServeHTTP(w, r)
+	h.ServeHTTP(w, httptest.NewRequest("GET", url, nil))
 	return w.Code, w.Body.String(), w
 }
 
@@ -139,7 +154,7 @@ func TestTabsNeedPieces(t *testing.T) {
 	if !strings.Contains(page, `aria-current="page">Calçados</a>`) || strings.Contains(page, "Acessórios") || !strings.Contains(page, ">Roupas</a>") {
 		t.Error("wrong tabs")
 	}
-	if _, page, _ := visit(t, twoClosets, "/outro/"); strings.Contains(page, ">Roupas</a>") {
+	if _, page, _ := open(t, "um@x.y", "/outro/"); strings.Contains(page, ">Roupas</a>") {
 		t.Error("an empty closet has tabs")
 	}
 }
@@ -229,66 +244,50 @@ func TestAssetsHaveVersionedAddresses(t *testing.T) {
 			t.Errorf("%s has no version in its address", name)
 			continue
 		}
-		if code, _, _ := visit(t, twoClosets, strings.TrimSuffix(url, `"`)); code != 200 {
+		if code, _, _ := open(t, "", strings.TrimSuffix(url, `"`)); code != 200 {
 			t.Errorf("%s = %d", url, code)
 		}
 	}
 }
 
-func TestClosetsHaveTheirOwnAddresses(t *testing.T) {
-	if _, page, _ := visit(t, twoClosets, "/"); !strings.Contains(page, `href="/um/">Closet &lt;A&gt;<`) || !strings.Contains(page, `href="/outro/"`) {
-		t.Error("the first page doesn't list the closets")
-	}
-	if code, _, w := visit(t, twoClosets[:1], "/"); code != 302 || w.Header().Get("Location") != "/um/" {
-		t.Errorf("one closet: %d %s", code, w.Header().Get("Location"))
-	}
-	if code, page, _ := visit(t, twoClosets, "/outro/"); code != 200 || cardLink.MatchString(page) || !strings.Contains(page, "Closet B") || !strings.Contains(page, "ainda está vazio") {
-		t.Errorf("the empty closet: %d", code)
-	}
-	for url, want := range map[string]int{
-		"/static/style.css":                200,
-		"/outro/pecas/1":                   404,
-		"/outro/fotos/" + photoID + ".jpg": 404,
-		"/nenhum/":                         404,
-		"/nenhum/pecas/1":                  404,
-		"/pecas/1":                         404,
-		"/fotos/" + photoID + ".jpg":       404,
+func TestEachPersonSeesOnlyWhatTheyMay(t *testing.T) {
+	photo := "fotos/" + photoID + ".jpg"
+	for _, tc := range []struct {
+		email, url string
+		want       int
+	}{
+		{"um@x.y", "/um/", 200}, {"um@x.y", "/um/pecas/1", 200}, {"um@x.y", "/um/" + photo, 200},
+		{"um@x.y", "/outro/", 404}, {"um@x.y", "/nenhum/", 404}, {"um@x.y", "/pecas/1", 404},
+		{"outro@x.y", "/outro/", 200}, {"outro@x.y", "/um/", 404}, {"outro@x.y", "/um/pecas/1", 404}, {"outro@x.y", "/um/" + photo, 404},
+		{"ninguem@x.y", "/", 403}, {"ninguem@x.y", "/um/", 404}, {"ninguem@x.y", "/um/" + photo, 404},
+		{"", "/", 401}, {"", "/um/", 401}, {"", "/um/pecas/1", 401}, {"", "/um/" + photo, 401}, {"", "/nenhum/", 401}, {"", "/x/y", 401},
 	} {
-		if code, _, _ := visit(t, twoClosets, url); code != want {
-			t.Errorf("%s = %d, want %d", url, code, want)
+		if code, _, _ := open(t, tc.email, tc.url); code != tc.want {
+			t.Errorf("%q at %s = %d, want %d", tc.email, tc.url, code, tc.want)
 		}
 	}
-	if code, _, w := visit(t, twoClosets, "/um"); w.Header().Get("Location") != "/um/" {
-		t.Errorf("/um = %d", code)
+	for email, home := range map[string]string{"um@x.y": "/um/", "outro@x.y": "/outro/"} {
+		if code, _, w := open(t, email, "/"); code != 302 || w.Header().Get("Location") != home {
+			t.Errorf("%s: %d %s", email, code, w.Header().Get("Location"))
+		}
+	}
+	if _, page, _ := open(t, "um@x.y", "/?lista"); !strings.Contains(page, `href="/um/">Closet &lt;A&gt;<`) || strings.Contains(page, "outro") {
+		t.Error("wrong list of closets")
+	}
+	if _, page, _ := open(t, "um@x.y", "/um/"); strings.Contains(page, "outro") {
+		t.Error("the page tells about another closet")
+	}
+	if _, page, _ := open(t, "outro@x.y", "/outro/"); cardLink.MatchString(page) || !strings.Contains(page, "ainda está vazio") {
+		t.Error("the empty closet is not empty")
 	}
 }
 
 func TestMenu(t *testing.T) {
-	_, page, w := visit(t, twoClosets, "/um/?grupo=Blusas")
-	for _, want := range []string{
-		`<a href="/um/" aria-current="true"><span class="mono" aria-hidden="true">&lt;</span><span><b>&lt;A&gt;</b><small>4 peças</small>`,
-		`<a href="/outro/"><span class="mono" aria-hidden="true">B</span><span><b>B</b><small>vazio</small>`,
-		`class="open-menu" href="/?lista"`,
-	} {
-		if !strings.Contains(page, want) {
-			t.Errorf("no %s", want)
-		}
-	}
-	if _, page, _ := visit(t, twoClosets[:1], "/um/"); strings.Contains(page, "menu") {
+	if newMenu(twoClosets[:1], 1) != nil {
 		t.Error("a menu with nothing to choose")
 	}
-
-	cookies := w.Result().Cookies()
-	if len(cookies) != 1 || cookies[0].Value != "um" || !cookies[0].HttpOnly {
-		t.Fatalf("cookies = %v", cookies)
-	}
-	if code, _, w := visit(t, twoClosets, "/", cookies...); code != 302 || w.Header().Get("Location") != "/um/" {
-		t.Errorf("/ after opening a closet: %d", code)
-	}
-	if code, _, _ := visit(t, twoClosets, "/?lista", cookies...); code != 200 {
-		t.Errorf("the list: %d", code)
-	}
-	if code, _, _ := visit(t, twoClosets, "/", &http.Cookie{Name: "closet", Value: "/evil.example"}); code != 200 {
-		t.Errorf("unknown closet in the cookie: %d", code)
+	want := []menuItem{{"<A>", "<", "/um/", 4, true}, {"B", "B", "/outro/", 0, false}}
+	if got := newMenu(twoClosets, 1); !slices.Equal(got, want) {
+		t.Errorf("menu = %+v", got)
 	}
 }

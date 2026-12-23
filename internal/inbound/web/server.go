@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"net/http"
 	"regexp"
+	"slices"
 	"strconv"
 
 	"github.com/ggoulart/fashion-agent/internal/domain"
@@ -20,14 +21,18 @@ import (
 //go:embed static templates
 var files embed.FS
 
+// Who tells the email of the person logged in.
+type Who func(*http.Request) (string, error)
+
 type site struct {
 	closets *usecase.Closets
+	who     Who
 	log     *slog.Logger
 	pages   map[string]*template.Template
 }
 
-func NewHandler(closets *usecase.Closets, log *slog.Logger) (http.Handler, error) {
-	s := &site{closets: closets, log: log, pages: map[string]*template.Template{}}
+func NewHandler(closets *usecase.Closets, who Who, log *slog.Logger) (http.Handler, error) {
+	s := &site{closets: closets, who: who, log: log, pages: map[string]*template.Template{}}
 	static, err := fs.Sub(files, "static")
 	if err != nil {
 		return nil, err
@@ -50,11 +55,11 @@ func NewHandler(closets *usecase.Closets, log *slog.Logger) (http.Handler, error
 	// The pages have a router of their own because "/{closet}/" also matches
 	// "/static/", which the router refuses as ambiguous.
 	pages := http.NewServeMux()
-	pages.HandleFunc("GET /{$}", s.showClosets)
+	pages.HandleFunc("GET /{$}", s.loggedIn(s.showClosets))
 	pages.HandleFunc("GET /{closet}/{$}", s.in(s.showCloset))
 	pages.HandleFunc("GET /{closet}/pecas/{id}", s.in(s.showPiece))
 	pages.HandleFunc("GET /{closet}/fotos/{file}", s.in(s.showPhoto))
-	pages.HandleFunc("GET /", func(w http.ResponseWriter, _ *http.Request) { s.notFound(w) })
+	pages.HandleFunc("GET /", s.loggedIn(func(w http.ResponseWriter, _ *http.Request, _ string) { s.notFound(w) }))
 
 	mux := http.NewServeMux()
 	mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServerFS(static)))
@@ -77,28 +82,53 @@ type closetsPage struct {
 	Closets []domain.Summary
 }
 
-const lastCloset = "closet"
+func (s *site) loggedIn(show func(http.ResponseWriter, *http.Request, string)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		email, err := s.who(r)
+		if err != nil {
+			s.log.Warn("login refused", "err", err)
+			s.render(w, http.StatusUnauthorized, "error", errorPage{"Entre de novo", "Não foi possível confirmar o seu login. Feche esta página e abra o closet outra vez."})
+			return
+		}
+		show(w, r, email)
+	}
+}
 
-func (s *site) showClosets(w http.ResponseWriter, r *http.Request) {
-	all, err := s.closets.List(r.Context())
+func (s *site) showClosets(w http.ResponseWriter, r *http.Request, email string) {
+	own, err := s.closets.Of(r.Context(), email)
+	if errors.Is(err, domain.ErrNoCloset) {
+		s.render(w, http.StatusForbidden, "error", errorPage{"Sem closet", "Você entrou como " + email + ", mas esta conta ainda não tem um closet."})
+		return
+	} else if err != nil {
+		s.fail(w, err)
+		return
+	}
+	if !r.URL.Query().Has("lista") {
+		w.Header().Set("Cache-Control", "no-cache")
+		http.Redirect(w, r, "/"+own.Slug+"/", http.StatusFound)
+		return
+	}
+	visible, err := s.closets.VisibleTo(r.Context(), email)
 	if err != nil {
 		s.fail(w, err)
 		return
 	}
-	last, _ := r.Cookie(lastCloset)
-	for _, c := range all {
-		if len(all) == 1 || last != nil && last.Value == c.Slug && !r.URL.Query().Has("lista") {
-			w.Header().Set("Cache-Control", "no-cache")
-			http.Redirect(w, r, "/"+c.Slug+"/", http.StatusFound)
-			return
-		}
-	}
-	s.render(w, http.StatusOK, "closets", closetsPage{"Closets", all})
+	s.render(w, http.StatusOK, "closets", closetsPage{"Closets", visible})
 }
 
-func (s *site) in(show func(http.ResponseWriter, *http.Request, *usecase.Closet)) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		c, err := s.closets.At(r.Context(), r.PathValue("closet"))
+type visit struct {
+	*usecase.Closet
+	visible []domain.Summary
+}
+
+// in answers the same for a closet that the person may not see and for one that
+// doesn't exist.
+func (s *site) in(show func(http.ResponseWriter, *http.Request, visit)) http.HandlerFunc {
+	return s.loggedIn(func(w http.ResponseWriter, r *http.Request, email string) {
+		visible, err := s.closets.VisibleTo(r.Context(), email)
+		if err == nil && !slices.ContainsFunc(visible, func(c domain.Summary) bool { return c.Slug == r.PathValue("closet") }) {
+			err = domain.ErrNoCloset
+		}
 		if errors.Is(err, domain.ErrNoCloset) {
 			s.notFound(w)
 			return
@@ -106,11 +136,16 @@ func (s *site) in(show func(http.ResponseWriter, *http.Request, *usecase.Closet)
 			s.fail(w, err)
 			return
 		}
-		show(w, r, c)
-	}
+		c, err := s.closets.At(r.Context(), r.PathValue("closet"))
+		if err != nil {
+			s.fail(w, err)
+			return
+		}
+		show(w, r, visit{c, visible})
+	})
 }
 
-func (s *site) showCloset(w http.ResponseWriter, r *http.Request, c *usecase.Closet) {
+func (s *site) showCloset(w http.ResponseWriter, r *http.Request, c visit) {
 	all, err := c.Search(r.Context(), domain.Filter{})
 	if err != nil {
 		s.fail(w, err)
@@ -121,18 +156,12 @@ func (s *site) showCloset(w http.ResponseWriter, r *http.Request, c *usecase.Clo
 		s.fail(w, err)
 		return
 	}
-	closets, err := s.closets.List(r.Context())
-	if err != nil {
-		s.fail(w, err)
-		return
-	}
-	http.SetCookie(w, &http.Cookie{Name: lastCloset, Value: c.Slug, Path: "/", MaxAge: 365 * 24 * 60 * 60, HttpOnly: true, SameSite: http.SameSiteLaxMode})
 	page := newClosetPage(c.Name, all, groups, r.URL.Query())
-	page.Menu = newMenu(closets, c.ID)
+	page.Menu = newMenu(c.visible, c.ID)
 	s.render(w, http.StatusOK, "closet", page)
 }
 
-func (s *site) showPiece(w http.ResponseWriter, r *http.Request, c *usecase.Closet) {
+func (s *site) showPiece(w http.ResponseWriter, r *http.Request, c visit) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil {
 		s.notFound(w)
@@ -154,7 +183,7 @@ func (s *site) showPiece(w http.ResponseWriter, r *http.Request, c *usecase.Clos
 
 var photoFile = regexp.MustCompile(`^([0-9a-f]{32})\.jpg$`)
 
-func (s *site) showPhoto(w http.ResponseWriter, r *http.Request, c *usecase.Closet) {
+func (s *site) showPhoto(w http.ResponseWriter, r *http.Request, c visit) {
 	m := photoFile.FindStringSubmatch(r.PathValue("file"))
 	if m == nil {
 		s.notFound(w)
