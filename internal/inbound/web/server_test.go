@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -182,6 +183,22 @@ func TestPiecePage(t *testing.T) {
 	}
 	if _, body, _ := get(t, "/pecas/3"); strings.Contains(body, "<script>alert") {
 		t.Error("piece name was not escaped")
+	}
+}
+
+func TestPieceWarmth(t *testing.T) {
+	for _, tc := range []struct {
+		piece  domain.Piece
+		tshirt int64
+		want   []detail
+	}{
+		{domain.Piece{}, 17, nil},
+		{domain.Piece{Layer: 2, Warmth: 6}, 0, []detail{{"Posição", "No meio"}, {"Esquenta", "6 °C"}}},
+		{domain.Piece{Layer: 3, Warmth: 18}, 17, []detail{{"Posição", "Por fora"}, {"Esquenta", "18 °C"}, {"Só com camiseta", "até -1 °C"}}},
+	} {
+		if got := newPiecePage(tc.piece, tc.tshirt).Warmth; !slices.Equal(got, tc.want) {
+			t.Errorf("warmth = %v, want %v", got, tc.want)
+		}
 	}
 }
 

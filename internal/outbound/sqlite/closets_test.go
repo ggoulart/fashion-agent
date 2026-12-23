@@ -74,10 +74,10 @@ func TestUsers(t *testing.T) {
 	if err := s.CreateCloset(ctx, "um", "Outro"); err == nil {
 		t.Error("two closets at one address")
 	}
-	if err := errors.Join(s.CreateCloset(ctx, "dois", "Dois"), s.Assign(ctx, "a@x.y", "um"), s.Assign(ctx, "a@x.y", "dois"), s.RenameCloset(ctx, "dois", "tres", "Três")); err != nil {
+	if err := errors.Join(s.CreateCloset(ctx, "dois", "Dois"), s.Assign(ctx, "a@x.y", "um"), s.Assign(ctx, "a@x.y", "dois"), s.RenameCloset(ctx, "dois", "tres", "Três"), s.SetTshirtTemp(ctx, "tres", 17)); err != nil {
 		t.Fatal(err)
 	}
-	if i, err := s.ClosetOf(ctx, "a@x.y"); err != nil || i != (domain.Info{ID: 2, Slug: "tres", Name: "Três"}) {
+	if i, err := s.ClosetOf(ctx, "a@x.y"); err != nil || i != (domain.Info{ID: 2, Slug: "tres", Name: "Três", TshirtTemp: 17}) {
 		t.Errorf("closet = %+v, %v", i, err)
 	}
 	if i, err := s.ClosetAt(ctx, "tres"); err != nil || i.ID != 2 {
@@ -89,7 +89,7 @@ func TestUsers(t *testing.T) {
 	if _, err := s.ClosetOf(ctx, "b@x.y"); !errors.Is(err, domain.ErrNoCloset) {
 		t.Errorf("unknown user: %v", err)
 	}
-	if s.Assign(ctx, "a@x.y", "nada") == nil || s.RenameCloset(ctx, "nada", "x", "X") == nil {
+	if s.Assign(ctx, "a@x.y", "nada") == nil || s.RenameCloset(ctx, "nada", "x", "X") == nil || s.SetTshirtTemp(ctx, "nada", 17) == nil {
 		t.Error("accepted a closet that doesn't exist")
 	}
 }

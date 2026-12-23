@@ -58,7 +58,7 @@ const selectPieces = `SELECT p.number, p.name,
 		(SELECT json_group_array(c.name ORDER BY l.position) FROM piece_weathers l JOIN weathers c ON c.id = l.weather_id WHERE l.piece_id = p.id),
 		(SELECT json_group_array(c.name ORDER BY l.position) FROM piece_occasions l JOIN occasions c ON c.id = l.occasion_id WHERE l.piece_id = p.id),
 		coalesce((SELECT name FROM brands WHERE id = p.brand_id), ''),
-		p.doubt, p.link, p.link_text, coalesce(p.price_cents, 0),
+		p.doubt, p.link, p.link_text, coalesce(p.price_cents, 0), coalesce(p.layer, 0), coalesce(p.warmth, 0),
 		(SELECT json_group_object(label, value) FROM piece_details WHERE piece_id = p.id), p.official,
 		(SELECT json_group_array(id ORDER BY position) FROM photos WHERE piece_id = p.id),
 		p.removed FROM pieces p WHERE p.closet_id = ?`
@@ -79,8 +79,9 @@ func (s closet) Create(ctx context.Context, c domain.Change) (domain.Change, err
 		}
 		p := c.After
 		res, err := tx.ExecContext(ctx, `INSERT INTO pieces
-			(closet_id, number, name, type_id, brand_id, doubt, link, link_text, price_cents, official, removed) VALUES (?,?,?,?,?,?,?,?,nullif(?,0),?,?)`,
-			s.id, p.ID, p.Name, r.typeID, r.brandID, p.Doubt, p.Link, p.LinkText, p.PriceCents, p.Official, p.Removed)
+			(closet_id, number, name, type_id, brand_id, doubt, link, link_text, price_cents, layer, warmth, official, removed)
+			VALUES (?,?,?,?,?,?,?,?,nullif(?,0),nullif(?,0),nullif(?,0),?,?)`,
+			s.id, p.ID, p.Name, r.typeID, r.brandID, p.Doubt, p.Link, p.LinkText, p.PriceCents, p.Layer, p.Warmth, p.Official, p.Removed)
 		if err != nil {
 			return err
 		}
@@ -117,8 +118,8 @@ func (s closet) Update(ctx context.Context, number int64, decide func(domain.Pie
 		}
 		p := c.After
 		if _, err := tx.ExecContext(ctx, `UPDATE pieces SET name=?, type_id=?, brand_id=?,
-			doubt=?, link=?, link_text=?, price_cents=nullif(?,0), official=?, removed=? WHERE id=?`,
-			p.Name, r.typeID, r.brandID, p.Doubt, p.Link, p.LinkText, p.PriceCents, p.Official, p.Removed, id); err != nil {
+			doubt=?, link=?, link_text=?, price_cents=nullif(?,0), layer=nullif(?,0), warmth=nullif(?,0), official=?, removed=? WHERE id=?`,
+			p.Name, r.typeID, r.brandID, p.Doubt, p.Link, p.LinkText, p.PriceCents, p.Layer, p.Warmth, p.Official, p.Removed, id); err != nil {
 			return err
 		}
 		if err := errors.Join(saveLists(ctx, tx, id, r, p.Photos), saveDetails(ctx, tx, id, p.Details)); err != nil {
@@ -161,7 +162,7 @@ func collect[T any](rows *sql.Rows, err error, scan func(scanner) (T, error)) ([
 
 func scanPiece(r scanner) (p domain.Piece, err error) {
 	var colors, weathers, occasions, details, photos string
-	if err = r.Scan(&p.ID, &p.Name, &p.Type, &colors, &weathers, &occasions, &p.Brand, &p.Doubt, &p.Link, &p.LinkText, &p.PriceCents, &details, &p.Official, &photos, &p.Removed); err != nil {
+	if err = r.Scan(&p.ID, &p.Name, &p.Type, &colors, &weathers, &occasions, &p.Brand, &p.Doubt, &p.Link, &p.LinkText, &p.PriceCents, &p.Layer, &p.Warmth, &details, &p.Official, &photos, &p.Removed); err != nil {
 		return p, err
 	}
 	return p, errors.Join(

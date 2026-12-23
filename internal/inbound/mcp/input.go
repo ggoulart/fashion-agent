@@ -25,7 +25,7 @@ func (in addInput) piece() (domain.Piece, error) {
 	return domain.Piece{
 		Name: c.text(in.Name), Type: c.text(in.Type), Brand: c.text(in.Brand), Doubt: c.text(in.Doubt),
 		Colors: c.names(in.Colors), Weathers: c.names(in.Weathers), Occasions: c.names(in.Occasions),
-		Link: strings.TrimSpace(in.Link), LinkText: c.text(in.LinkText), PriceCents: in.PriceCents,
+		Link: strings.TrimSpace(in.Link), LinkText: c.text(in.LinkText), PriceCents: in.PriceCents, Layer: in.Layer, Warmth: in.Warmth,
 		Details: c.details(in.Details), Official: in.Official, Photos: in.Photos,
 	}, c.err
 }
@@ -35,7 +35,7 @@ func (in editInput) edit() (domain.Edit, error) {
 	return domain.Edit{
 		Name: ifSent(in.Name, c.text), Type: ifSent(in.Type, c.text), Brand: ifSent(in.Brand, c.text), Doubt: ifSent(in.Doubt, c.text),
 		Colors: c.names(in.Colors), Weathers: c.names(in.Weathers), Occasions: c.names(in.Occasions),
-		Link: ifSent(in.Link, strings.TrimSpace), LinkText: ifSent(in.LinkText, c.text), PriceCents: in.PriceCents,
+		Link: ifSent(in.Link, strings.TrimSpace), LinkText: ifSent(in.LinkText, c.text), PriceCents: in.PriceCents, Layer: in.Layer, Warmth: in.Warmth,
 		Details: c.details(in.Details), Official: in.Official, AddPhotos: in.AddPhotos, RemovePhotos: in.RemovePhotos,
 	}, c.err
 }

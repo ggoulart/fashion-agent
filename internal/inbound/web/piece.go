@@ -18,11 +18,13 @@ type (
 		Photos            []string
 		Tags              []string
 		Price, Shop, Note string
-		Details           []detail
+		Warmth, Details   []detail
 	}
 )
 
-func newPiecePage(p domain.Piece) piecePage {
+var layers = map[int64]string{1: "Na pele", 2: "No meio", 3: "Por fora"}
+
+func newPiecePage(p domain.Piece, tshirtTemp int64) piecePage {
 	page := piecePage{Title: p.Name, Piece: p}
 	for _, id := range p.Photos {
 		page.Photos = append(page.Photos, "../"+photoURL(id))
@@ -34,6 +36,15 @@ func newPiecePage(p domain.Piece) piecePage {
 	}
 	if p.PriceCents > 0 {
 		page.Price = fmt.Sprintf("€%d,%02d", p.PriceCents/100, p.PriceCents%100)
+	}
+	if p.Layer > 0 {
+		page.Warmth = append(page.Warmth, detail{"Posição", layers[p.Layer]})
+	}
+	if p.Warmth > 0 {
+		page.Warmth = append(page.Warmth, detail{"Esquenta", fmt.Sprintf("%d °C", p.Warmth)})
+		if tshirtTemp > 0 {
+			page.Warmth = append(page.Warmth, detail{"Só com camiseta", fmt.Sprintf("até %d °C", tshirtTemp-p.Warmth)})
+		}
 	}
 	const first = "Material"
 	labels := slices.SortedFunc(maps.Keys(p.Details), func(a, b string) int {

@@ -14,6 +14,7 @@ const (
 	maxNames   = 20
 	maxDetails = 20
 	maxPrice   = 100_000_00
+	maxWarmth  = 30
 )
 
 var (
@@ -24,6 +25,8 @@ var (
 	ErrTooManyDetails = UserError(fmt.Sprintf("o limite é %d detalhes por peça", maxDetails))
 	ErrBadLink        = UserError(fmt.Sprintf("o link precisa ser um endereço completo, começando com https:// ou http://, de até %d caracteres", maxLink))
 	ErrBadPrice       = UserError("o preço precisa ser em centavos de euro, de 0 a 10000000 (€100.000,00)")
+	ErrBadLayer       = UserError("a posição precisa ser 1 (na pele), 2 (no meio) ou 3 (por fora); 0 apaga")
+	ErrBadWarmth      = UserError(fmt.Sprintf("o quanto a peça esquenta precisa ser de 1 a %d graus; 0 apaga", maxWarmth))
 	ErrTooManyPhotos  = UserError(fmt.Sprintf("o limite é %d fotos por peça", maxPhotos))
 )
 
@@ -39,6 +42,8 @@ type Piece struct {
 	Link       string
 	LinkText   string
 	PriceCents int64 // in euros; 0 if unknown
+	Layer      int64 // 1 on the skin, 2 in the middle, 3 outside; 0 if unknown
+	Warmth     int64 // in °C, on top of a T-shirt; 0 if unknown
 	Details    map[string]string
 	Official   bool
 	Photos     []string
@@ -49,7 +54,7 @@ type Piece struct {
 // current one, so an empty one clears it.
 type Edit struct {
 	Name, Type, Brand, Doubt, Link, LinkText *string
-	PriceCents                               *int64
+	PriceCents, Layer, Warmth                *int64
 	Official                                 *bool
 	Details                                  map[string]string
 	Colors, Weathers, Occasions              []string
@@ -73,8 +78,10 @@ func (p Piece) With(e Edit) Piece {
 			*f.dst = f.src
 		}
 	}
-	if e.PriceCents != nil {
-		p.PriceCents = *e.PriceCents
+	for _, f := range []struct{ dst, src *int64 }{{&p.PriceCents, e.PriceCents}, {&p.Layer, e.Layer}, {&p.Warmth, e.Warmth}} {
+		if f.src != nil {
+			*f.dst = *f.src
+		}
 	}
 	if e.Official != nil {
 		p.Official = *e.Official
@@ -127,6 +134,10 @@ func (p Piece) Validated() (Piece, error) {
 		return p, ErrBadLink
 	case p.PriceCents < 0 || p.PriceCents > maxPrice:
 		return p, ErrBadPrice
+	case p.Layer < 0 || p.Layer > 3:
+		return p, ErrBadLayer
+	case p.Warmth < 0 || p.Warmth > maxWarmth:
+		return p, ErrBadWarmth
 	case len(p.Photos) > maxPhotos:
 		return p, ErrTooManyPhotos
 	}

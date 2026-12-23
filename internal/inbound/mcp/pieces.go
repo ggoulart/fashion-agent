@@ -21,6 +21,8 @@ type (
 		Link       string            `json:"link" jsonschema:"endereço da peça na loja"`
 		LinkText   string            `json:"link_texto" jsonschema:"texto do link, como o nome do produto na loja"`
 		PriceCents int64             `json:"preco_centavos" jsonschema:"preço em centavos de euro: 4300 é €43,00; 0 se não se sabe"`
+		Layer      int64             `json:"posicao" jsonschema:"1 na pele, 2 no meio, 3 por fora; 0 se não se sabe"`
+		Warmth     int64             `json:"aquece" jsonschema:"quantos °C a peça esquenta além de uma camiseta; 0 se não se sabe"`
 		Details    map[string]string `json:"detalhes" jsonschema:"ficha da loja, por exemplo Material: 100% algodão"`
 		Official   bool              `json:"foto_oficial" jsonschema:"true se a primeira foto é a da loja"`
 		Photos     []string          `json:"fotos" jsonschema:"foto_id de cada foto"`
@@ -44,6 +46,7 @@ type (
 	}
 	pieceList struct {
 		Total  int     `json:"total"`
+		Tshirt int64   `json:"so_de_camiseta" jsonschema:"menor temperatura, em °C, em que a pessoa fica bem só de camiseta; 0 se não se sabe"`
 		Pieces []piece `json:"pecas"`
 	}
 	addInput struct {
@@ -57,6 +60,8 @@ type (
 		Link       string            `json:"link,omitempty" jsonschema:"endereço completo da peça na loja, com https://"`
 		LinkText   string            `json:"link_texto,omitempty" jsonschema:"nome do produto na loja, sem o preço"`
 		PriceCents int64             `json:"preco_centavos,omitempty" jsonschema:"preço atual em centavos de euro: 4300 é €43,00"`
+		Layer      int64             `json:"posicao,omitempty" jsonschema:"1 na pele, 2 no meio, 3 por fora"`
+		Warmth     int64             `json:"aquece,omitempty" jsonschema:"quantos °C a peça esquenta além de uma camiseta, de 1 a 30"`
 		Details    map[string]string `json:"detalhes,omitempty" jsonschema:"ficha da loja, por exemplo Material: 100% algodão"`
 		Official   bool              `json:"foto_oficial,omitempty" jsonschema:"true se a primeira foto é a da loja"`
 		Photos     []string          `json:"fotos,omitempty" jsonschema:"foto_id das fotos já enviadas"`
@@ -73,6 +78,8 @@ type (
 		Link         *string           `json:"link,omitempty" jsonschema:"endereço completo da peça na loja, com https://; vazio apaga também o link_texto"`
 		LinkText     *string           `json:"link_texto,omitempty" jsonschema:"nome do produto na loja, sem o preço"`
 		PriceCents   *int64            `json:"preco_centavos,omitempty" jsonschema:"preço atual em centavos de euro: 4300 é €43,00; 0 apaga"`
+		Layer        *int64            `json:"posicao,omitempty" jsonschema:"1 na pele, 2 no meio, 3 por fora; 0 apaga"`
+		Warmth       *int64            `json:"aquece,omitempty" jsonschema:"quantos °C a peça esquenta além de uma camiseta, de 1 a 30; 0 apaga"`
 		Details      map[string]string `json:"detalhes,omitempty" jsonschema:"só os itens da ficha que mudam; texto vazio apaga o item"`
 		Official     *bool             `json:"foto_oficial,omitempty" jsonschema:"true se a primeira foto é a da loja"`
 		AddPhotos    []string          `json:"adicionar_fotos,omitempty" jsonschema:"foto_id a acrescentar"`
@@ -88,25 +95,34 @@ type (
 	history struct {
 		Changes []change `json:"mudancas"`
 	}
+	tshirtTemp struct {
+		Degrees int64 `json:"graus" jsonschema:"menor temperatura, em °C, em que a pessoa fica bem só de camiseta"`
+	}
 	changeRef struct {
 		ID int64 `json:"mudanca_id"`
 	}
 )
 
+const dressingRule = `Para escolher roupa para uma temperatura, some o aquece das peças do tronco: a combinação serve até so_de_camiseta menos essa soma.
+Use no máximo uma peça por posicao: 1 na pele, 2 no meio, 3 por fora. Exemplo: quem fica bem só de camiseta com 22 °C, com um fleece de 5 e um casaco de 9, fica bem até 8 °C.
+É uma estimativa: vento e chuva pedem mais. Valor 0 quer dizer que não se sabe; se faltar em casacos, avise e ofereça sugerir.`
+
+const warmthRule = `Preencha posicao e aquece só em peças do tronco que esquentam mais que uma camiseta: sugira comparando com peças que já têm o valor e confirme com a pessoa. Se ela contar que passou frio ou calor, sugira o ajuste.`
+
 func addPieceTools(s *sdk.Server, cfg Config) {
 	sdk.AddTool(s, &sdk.Tool{
 		Name: "listar_pecas", Title: "Listar peças", Annotations: readOnly,
-		Description: "Lista as peças do closet. Os filtros são opcionais e ignoram acentos e maiúsculas.",
+		Description: "Lista as peças do closet. Os filtros são opcionais e ignoram acentos e maiúsculas. " + dressingRule,
 	}, answering(cfg, listPieces))
 
 	sdk.AddTool(s, &sdk.Tool{
 		Name: "adicionar_peca", Title: "Adicionar peça", Annotations: writes,
-		Description: "Cadastra uma peça nova, com os nomes de listar_categorias. Use depois que a pessoa confirmar a classificação.",
+		Description: "Cadastra uma peça nova, com os nomes de listar_categorias. Use depois que a pessoa confirmar a classificação. " + warmthRule,
 	}, answering(cfg, addPiece))
 
 	sdk.AddTool(s, &sdk.Tool{
 		Name: "editar_peca", Title: "Editar peça", Annotations: writes,
-		Description: "Altera uma peça. Envie só os campos que mudam; texto ou lista vazia apaga o campo. Tipo, marca, cores, temperaturas e ocasiões precisam estar em listar_categorias.",
+		Description: "Altera uma peça. Envie só os campos que mudam; texto ou lista vazia apaga o campo. Tipo, marca, cores, temperaturas e ocasiões precisam estar em listar_categorias. " + warmthRule,
 	}, answering(cfg, editPiece))
 
 	sdk.AddTool(s, &sdk.Tool{
@@ -123,11 +139,18 @@ func addPieceTools(s *sdk.Server, cfg Config) {
 		Name: "desfazer", Title: "Desfazer mudança", Annotations: writes,
 		Description: "Desfaz uma mudança (inclusive uma remoção), se a peça não mudou depois dela.",
 	}, answering(cfg, undoChange))
+
+	sdk.AddTool(s, &sdk.Tool{
+		Name: "ajustar_so_de_camiseta", Title: "Ajustar temperatura só de camiseta", Annotations: writes,
+		Description: "Muda a menor temperatura em que a pessoa fica bem só de camiseta, o ponto de partida da conta de frio. Use quando ela disser esse número.",
+	}, answering(cfg, func(ctx context.Context, v visit, in tshirtTemp) (tshirtTemp, error) {
+		return in, cfg.Closets.SetTshirtTemp(ctx, v.Slug, in.Degrees)
+	}))
 }
 
 func listPieces(ctx context.Context, v visit, in listInput) (pieceList, error) {
 	found, err := v.Search(ctx, domain.Filter(in))
-	out := pieceList{Total: len(found), Pieces: []piece{}}
+	out := pieceList{Total: len(found), Tshirt: v.TshirtTemp, Pieces: []piece{}}
 	for _, p := range found {
 		out.Pieces = append(out.Pieces, piece(p))
 	}

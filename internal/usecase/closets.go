@@ -56,6 +56,13 @@ func (c *Closets) Rename(ctx context.Context, old, slug, name string) error {
 	return c.dir.RenameCloset(ctx, old, slug, name)
 }
 
+func (c *Closets) SetTshirtTemp(ctx context.Context, slug string, degrees int64) error {
+	if err := domain.CheckTshirtTemp(degrees); err != nil {
+		return err
+	}
+	return c.dir.SetTshirtTemp(ctx, slug, degrees)
+}
+
 func (c *Closets) Assign(ctx context.Context, email, slug string) error {
 	email, err := domain.ParseEmail(email)
 	if err != nil {

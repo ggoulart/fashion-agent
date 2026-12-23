@@ -145,7 +145,7 @@ func (s *site) showPiece(w http.ResponseWriter, r *http.Request, c *usecase.Clos
 	}
 	for _, p := range all {
 		if p.ID == id {
-			s.render(w, http.StatusOK, "piece", newPiecePage(p))
+			s.render(w, http.StatusOK, "piece", newPiecePage(p, c.TshirtTemp))
 			return
 		}
 	}

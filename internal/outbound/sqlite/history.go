@@ -34,6 +34,8 @@ type piece struct {
 	Link       string            `json:"link"`
 	LinkText   string            `json:"link_text"`
 	PriceCents int64             `json:"price_cents"`
+	Layer      int64             `json:"layer"`
+	Warmth     int64             `json:"warmth"`
 	Details    map[string]string `json:"details"`
 	Official   bool              `json:"official"`
 	Photos     []string          `json:"photos"`

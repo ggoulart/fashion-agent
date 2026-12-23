@@ -273,13 +273,15 @@ func TestPieceTools(t *testing.T) {
 	if added["quem"] != "ela@example.com" {
 		t.Errorf("author = %v", added["quem"])
 	}
-	edited := ok("editar_peca", map[string]any{"id": n, "cores": []string{"Verde"}, "marca": "Hering", "link_texto": "Saia Loja", "preco_centavos": 4300})
+	edited := ok("editar_peca", map[string]any{"id": n, "cores": []string{"Verde"}, "marca": "Hering", "link_texto": "Saia Loja", "preco_centavos": 4300, "posicao": 2, "aquece": 6})
 	if p := edited["depois"].(map[string]any); fmt.Sprint(p["cores"]) != "[Verde]" || p["marca"] != "Hering" || fmt.Sprint(p["detalhes"], p["foto_oficial"]) != "map[Material:lã] true" || p["tipo"] != "Blusa" || len(p["fotos"].([]any)) != 1 ||
-		p["link"] != "https://loja.example/x" || p["link_texto"] != "Saia Loja" || fmt.Sprint(p["preco_centavos"]) != "4300" {
+		p["link"] != "https://loja.example/x" || p["link_texto"] != "Saia Loja" || fmt.Sprintf("%v %v %v", p["preco_centavos"], p["posicao"], p["aquece"]) != "4300 2 6" {
 		t.Errorf("after edit: %v", p)
 	}
 	if p := ok("editar_peca", map[string]any{"id": n, "cores": []string{}})["depois"].(map[string]any); fmt.Sprint(p["cores"]) != "[]" {
 		t.Errorf("colors not cleared: %v", p)
+	} else if fmt.Sprintf("%v %v", p["posicao"], p["aquece"]) != "2 6" {
+		t.Errorf("warmth was lost: %v", p)
 	}
 	ok("editar_peca", map[string]any{"id": n, "cores": []string{"Verde"}})
 	removed := ok("remover_peca", map[string]any{"id": n})
@@ -362,6 +364,15 @@ func TestEachUserOnlyReachesTheirCloset(t *testing.T) {
 	if all := result(his, "listar_categorias", nil); fmt.Sprint(all["ocasioes"]) != "[]" {
 		t.Errorf("occasions = %v", all["ocasioes"])
 	}
+	result(his, "ajustar_so_de_camiseta", map[string]any{"graus": 17})
+	for s, want := range map[*sdk.ClientSession]string{his: "17", hers: "0"} {
+		if got := fmt.Sprint(result(s, "listar_pecas", nil)["so_de_camiseta"]); got != want {
+			t.Errorf("T-shirt temperature = %s, want %s", got, want)
+		}
+	}
+	if !call(t, his, "ajustar_so_de_camiseta", map[string]any{"graus": 40}).IsError {
+		t.Error("accepted 40 °C")
+	}
 	terno := result(his, "adicionar_peca", map[string]any{"peca": "Terno", "tipo": "Terno"})
 	if id := fmt.Sprint(terno["depois"].(map[string]any)["id"]); id != "1" {
 		t.Errorf("his first piece is number %s", id)
@@ -394,7 +405,7 @@ func TestEachUserOnlyReachesTheirCloset(t *testing.T) {
 
 	for name, args := range map[string]map[string]any{
 		"ping": nil, "fotos_pendentes": nil, "listar_categorias": nil, "criar_categoria": {"categoria": "cor", "nome": "Roxo"}, "remover_categoria": {"categoria": "cor", "nome": "Verde"}, "listar_pecas": nil, "historico": nil, "criar_link_upload": nil, "salvar_foto": pic, "ver_foto": {"foto_id": photoID},
-		"adicionar_peca": {"peca": "X", "tipo": "X"}, "editar_peca": {"id": 1, "peca": "X"}, "remover_peca": {"id": 1}, "desfazer": {"mudanca_id": 1},
+		"adicionar_peca": {"peca": "X", "tipo": "X"}, "editar_peca": {"id": 1, "peca": "X"}, "remover_peca": {"id": 1}, "desfazer": {"mudanca_id": 1}, "ajustar_so_de_camiseta": {"graus": 20},
 	} {
 		if r := call(t, stranger, name, args); !r.IsError || !strings.Contains(r.Content[0].(*sdk.TextContent).Text, domain.ErrNoCloset.Error()) {
 			t.Errorf("someone without a closet used %s: %+v", name, r)
@@ -409,7 +420,7 @@ func TestManage(t *testing.T) {
 		err := manage(&b, dir, args)
 		return b.String(), err
 	}
-	for _, args := range [][]string{{"create", "casa", "Closet da casa"}, {"rename", "casa", "praia", "Closet da praia"}, {"assign", "A@x.y", "praia"}} {
+	for _, args := range [][]string{{"create", "casa", "Closet da casa"}, {"rename", "casa", "praia", "Closet da praia"}, {"tshirt", "praia", "17"}, {"assign", "A@x.y", "praia"}} {
 		if _, err := run(args...); err != nil {
 			t.Fatalf("%v: %v", args, err)
 		}
@@ -418,7 +429,7 @@ func TestManage(t *testing.T) {
 		t.Errorf("list = %q, %v", out, err)
 	}
 	for _, args := range [][]string{{"x"}, {"create", "a"}, {"create", "static", "X"}, {"create", "A b", "X"}, {"create", "b", " "}, {"create", "praia", "X"},
-		{"assign", "a@x.y", "casa"}, {"assign", "sem-arroba", "praia"}, {"rename", "casa", "b", "B"}} {
+		{"assign", "a@x.y", "casa"}, {"assign", "sem-arroba", "praia"}, {"rename", "casa", "b", "B"}, {"tshirt", "praia", "40"}, {"tshirt", "praia", "x"}, {"tshirt", "casa", "17"}} {
 		if _, err := run(args...); err == nil {
 			t.Errorf("%v: accepted", args)
 		}

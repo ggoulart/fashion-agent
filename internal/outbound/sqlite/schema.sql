@@ -1,7 +1,8 @@
 CREATE TABLE closets (
-	id   INTEGER PRIMARY KEY,
-	slug TEXT NOT NULL UNIQUE,
-	name TEXT NOT NULL
+	id          INTEGER PRIMARY KEY,
+	slug        TEXT NOT NULL UNIQUE,
+	name        TEXT NOT NULL,
+	tshirt_temp INTEGER CHECK (tshirt_temp BETWEEN 5 AND 35)
 ) STRICT;
 CREATE TABLE users (
 	email     TEXT PRIMARY KEY,
@@ -49,6 +50,8 @@ CREATE TABLE pieces (
 	link        TEXT NOT NULL,
 	link_text   TEXT NOT NULL,
 	price_cents INTEGER CHECK (price_cents > 0),
+	layer       INTEGER CHECK (layer BETWEEN 1 AND 3),
+	warmth      INTEGER CHECK (warmth BETWEEN 1 AND 30),
 	official    INTEGER NOT NULL,
 	removed     INTEGER NOT NULL,
 	UNIQUE (closet_id, number)

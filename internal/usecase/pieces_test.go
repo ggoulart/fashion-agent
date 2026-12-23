@@ -59,6 +59,9 @@ func TestLimits(t *testing.T) {
 		{domain.Piece{Name: "x", Photos: strings.Split("abcdefghijk", "")}, domain.ErrTooManyPhotos},
 		{domain.Piece{Name: "x", Colors: strings.Split("abcdefghijklmnopqrstu", "")}, domain.ErrTooManyNames},
 		{domain.Piece{Name: "x", Photos: []string{"z"}}, domain.ErrPhotoNotFound},
+		{domain.Piece{Name: "x", Layer: 4}, domain.ErrBadLayer},
+		{domain.Piece{Name: "x", Warmth: 31}, domain.ErrBadWarmth},
+		{domain.Piece{Name: "x", Warmth: -1}, domain.ErrBadWarmth},
 	} {
 		if _, err := c.Add(ctx, "ela", tc.p); !errors.Is(err, tc.want) {
 			t.Errorf("err = %v, want %v", err, tc.want)

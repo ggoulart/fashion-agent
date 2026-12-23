@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strconv"
 
 	"github.com/ggoulart/fashion-agent/internal/domain"
 	"github.com/ggoulart/fashion-agent/internal/inbound/mcp"
@@ -17,10 +18,11 @@ const usage = `usage:
   closet list                         list the closets
   closet create ADDRESS NAME          create an empty closet
   closet rename ADDRESS ADDRESS NAME  change a closet's address and name
+  closet tshirt ADDRESS DEGREES       set the lowest °C at which a T-shirt is enough
   closet assign EMAIL ADDRESS         choose the closet a user's agent opens`
 
 func manage(out io.Writer, dataDir string, args []string) error {
-	want := map[string]int{"list": 1, "create": 3, "rename": 4, "assign": 3}[args[0]]
+	want := map[string]int{"list": 1, "create": 3, "rename": 4, "tshirt": 3, "assign": 3}[args[0]]
 	if want != len(args) {
 		return errors.New(usage)
 	}
@@ -35,6 +37,11 @@ func manage(out io.Writer, dataDir string, args []string) error {
 		err = closets.Create(ctx, args[1], args[2])
 	case "rename":
 		err = closets.Rename(ctx, args[1], args[2], args[3])
+	case "tshirt":
+		var degrees int64
+		if degrees, err = strconv.ParseInt(args[2], 10, 64); err == nil {
+			err = closets.SetTshirtTemp(ctx, args[1], degrees)
+		}
 	case "assign":
 		err = closets.Assign(ctx, args[1], args[2])
 	}

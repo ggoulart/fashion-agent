@@ -12,6 +12,7 @@
 <div class="price">{{with .Price}}<b>{{.}}</b>{{end}}<span>{{.Shop}}</span></div>
 {{with .Note}}<p class="note">{{.}}</p>{{end}}
 {{if .Shop}}<a class="btn main" href="{{.Piece.Link}}" target="_blank" rel="noopener noreferrer">Ver na loja ↗</a>{{end}}{{end}}
+{{if .Warmth}}<h2>Quanto esquenta</h2><dl>{{range .Warmth}}<div><dt>{{.Label}}</dt><dd>{{.Value}}</dd></div>{{end}}</dl>{{end}}
 {{if .Details}}<h2>Detalhes da peça</h2><dl>{{range .Details}}<div><dt>{{.Label}}</dt><dd>{{.Value}}</dd></div>{{end}}</dl>{{end}}
 </div>
 </main>{{end}}

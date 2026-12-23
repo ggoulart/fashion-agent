@@ -40,6 +40,7 @@ type Directory interface {
 	ClosetOf(ctx context.Context, email string) (domain.Info, error)
 	CreateCloset(ctx context.Context, slug, name string) error
 	RenameCloset(ctx context.Context, old, slug, name string) error
+	SetTshirtTemp(ctx context.Context, slug string, degrees int64) error
 	Assign(ctx context.Context, email, slug string) error
 	Pieces(closetID int64) Pieces
 	Changes(closetID int64) Changes

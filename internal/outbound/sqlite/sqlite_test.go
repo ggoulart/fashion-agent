@@ -65,7 +65,7 @@ func TestEverythingSurvivesReopening(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "closet.db")
 	s := open(t, path)
 	added := create(t, s, domain.Piece{Name: "'); DROP TABLE pieces; --", Type: "t", Colors: []string{"c", "a"}, Weathers: []string{"w"},
-		Occasions: []string{"o", "b"}, Brand: "b", Doubt: "d", Link: "https://loja.example/x", LinkText: "Loja", PriceCents: 3150,
+		Occasions: []string{"o", "b"}, Brand: "b", Doubt: "d", Link: "https://loja.example/x", LinkText: "Loja", PriceCents: 3150, Layer: 3, Warmth: 10,
 		Details: map[string]string{"Material": "lã", "Cano": "33"}, Official: true, Photos: []string{"x", "y"}})
 	edited, err := s.Update(t.Context(), added.After.ID, func(p domain.Piece) (domain.Change, error) {
 		if !reflect.DeepEqual(p, added.After) {
@@ -73,6 +73,7 @@ func TestEverythingSurvivesReopening(t *testing.T) {
 		}
 		after := p
 		after.Name, after.Photos, after.Removed, after.PriceCents = "Saia", []string{}, true, 0
+		after.Layer, after.Warmth = 2, 0
 		after.Details = map[string]string{"Material": "seda"}
 		return domain.Change{When: added.When, Who: "ele", Action: domain.Edited, Before: &p, After: after}, nil
 	})

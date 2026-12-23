@@ -53,6 +53,7 @@ tem closet é recusado. Sem login (modo local), o agente usa o primeiro closet.
     closet list
     closet create ENDEREÇO NOME
     closet rename ENDEREÇO NOVO-ENDEREÇO NOME
+    closet tshirt ENDEREÇO GRAUS
     closet assign E-MAIL ENDEREÇO
 
 No servidor: `docker compose exec closet /closet list`. Pode rodar com o site no ar.
