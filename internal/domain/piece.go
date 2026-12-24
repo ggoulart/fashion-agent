@@ -146,8 +146,8 @@ func (p Piece) Validated() (Piece, error) {
 
 func first(photos []string) []string { return photos[:min(1, len(photos))] }
 
-func unique(values []string) []string {
-	out, seen := []string{}, map[string]bool{}
+func unique[T comparable](values []T) []T {
+	out, seen := []T{}, map[T]bool{}
 	for _, v := range values {
 		if !seen[v] {
 			seen[v] = true

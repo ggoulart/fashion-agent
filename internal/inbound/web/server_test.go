@@ -56,6 +56,23 @@ func (fakeDir) Groups(context.Context) ([]domain.Group, error) {
 		{Name: "Acessórios", Tab: "Acessórios", Types: []string{"Relógio"}}}, nil
 }
 
+type fakeLooks struct {
+	usecase.Looks
+	all []domain.Look
+}
+
+func (f fakeLooks) List(context.Context, bool) ([]domain.Look, error) { return f.all, nil }
+
+func (fakeDir) Looks(id int64) usecase.Looks {
+	if id != 1 {
+		return fakeLooks{}
+	}
+	return fakeLooks{all: []domain.Look{
+		{ID: 2, Name: "Frio <b>", Note: "Por fora", Occasions: []string{"Jantar", "Trabalho"}, Pieces: []int64{2, 1, 3, 14, 99}},
+		{ID: 1, Name: "Calor", Occasions: []string{"Trabalho"}, Pieces: []int64{1, 3}},
+	}}
+}
+
 func (fakeDir) Changes(int64) usecase.Changes { return nil }
 
 type fakePieces struct {
@@ -154,6 +171,36 @@ func TestClosetFilters(t *testing.T) {
 	}
 }
 
+func TestLooks(t *testing.T) {
+	lookLink := regexp.MustCompile(`href="looks/(\d+)"`)
+	for url, want := range map[string]string{"/?aba=looks": "2 1", "/?aba=Looks&ocasiao=Jantar": "2", "/?aba=Looks&ocasiao=Trabalho": "2 1", "/?aba=Looks&ocasiao=Nada": "2 1"} {
+		_, page, _ := get(t, url)
+		var got []string
+		for _, m := range lookLink.FindAllStringSubmatch(page, -1) {
+			got = append(got, m[1])
+		}
+		if strings.Join(got, " ") != want {
+			t.Errorf("%s = %v, want %s", url, got, want)
+		}
+	}
+	_, page, _ := get(t, "/?aba=looks")
+	if !strings.Contains(page, `src="fotos/`+photoID) || !strings.Contains(page, "falta uma peça") || !strings.Contains(page, `class="cover of4"`) || !strings.Contains(page, `ocasiao=Jantar">Jantar<`) {
+		t.Error("wrong list of looks")
+	}
+	_, page, _ = get(t, "/looks/2")
+	for _, want := range []string{"Frio &lt;b&gt;", "Por fora", "Jantar, Trabalho", `href="../pecas/14"`, `src="../fotos/` + photoID, "Falta uma peça", `href="/um/?aba=Looks"`} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the look has no %s", want)
+		}
+	}
+	if _, page, _ := get(t, "/pecas/2"); !strings.Contains(page, `href="../looks/2"`) || strings.Contains(page, `href="../looks/1"`) {
+		t.Error("the piece doesn't tell its looks")
+	}
+	if _, page, _ := open(t, "outro@x.y", "/outro/?aba=looks"); !strings.Contains(page, "Nenhum look salvo") {
+		t.Error("no hint on how to save a look")
+	}
+}
+
 func TestTabsNeedPieces(t *testing.T) {
 	_, page, _ := get(t, "/?aba=calcados")
 	if !strings.Contains(page, `aria-current="page">Calçados</a>`) || strings.Contains(page, "Acessórios") || !strings.Contains(page, ">Roupas</a>") {
@@ -226,10 +273,11 @@ func TestOtherRoutes(t *testing.T) {
 	for url, want := range map[string]int{
 		"/fotos/" + photoID + ".jpg":                 200,
 		"/fotos/" + strings.Repeat("0", 32) + ".jpg": 404,
-		"/fotos/..%2f..%2fcloset.db":                 404,
-		"/pecas/99":                                  404,
-		"/pecas/x":                                   404,
-		"/outra":                                     404,
+		"/looks/1": 200, "/looks/9": 404, "/looks/x": 404,
+		"/fotos/..%2f..%2fcloset.db": 404,
+		"/pecas/99":                  404,
+		"/pecas/x":                   404,
+		"/outra":                     404,
 	} {
 		code, _, w := get(t, url)
 		if code != want {
@@ -261,7 +309,7 @@ func TestEachPersonSeesOnlyWhatTheyMay(t *testing.T) {
 		email, url string
 		want       int
 	}{
-		{"um@x.y", "/um/", 200}, {"um@x.y", "/um/pecas/1", 200}, {"um@x.y", "/um/" + photo, 200},
+		{"um@x.y", "/um/", 200}, {"um@x.y", "/um/pecas/1", 200}, {"um@x.y", "/um/looks/1", 200}, {"outro@x.y", "/um/looks/1", 404}, {"outro@x.y", "/outro/looks/1", 404}, {"", "/um/looks/1", 401}, {"um@x.y", "/um/" + photo, 200},
 		{"um@x.y", "/outro/", 404}, {"um@x.y", "/nenhum/", 404}, {"um@x.y", "/pecas/1", 404},
 		{"outro@x.y", "/outro/", 200}, {"outro@x.y", "/um/", 404}, {"outro@x.y", "/um/pecas/1", 404}, {"outro@x.y", "/um/" + photo, 404},
 		{"ninguem@x.y", "/", 403}, {"ninguem@x.y", "/um/", 404}, {"ninguem@x.y", "/um/" + photo, 404},

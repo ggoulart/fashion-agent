@@ -45,7 +45,7 @@ func addCategoryTools(s *sdk.Server, cfg Config) {
 
 	sdk.AddTool(s, &sdk.Tool{
 		Name: "remover_categoria", Title: "Remover categoria", Annotations: removes,
-		Description: "Tira da lista um tipo, marca, cor ou ocasião que nenhuma peça usa, por exemplo um nome criado por engano. Confirme com a pessoa antes.",
+		Description: "Tira da lista um tipo, marca, cor ou ocasião que nenhuma peça ou look usa, por exemplo um nome criado por engano. Confirme com a pessoa antes.",
 	}, answering(cfg, removeCategory))
 }
 

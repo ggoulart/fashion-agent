@@ -20,6 +20,7 @@ type (
 		Tags              []string
 		Price, Shop, Note string
 		Warmth, Details   []detail
+		Looks             []link
 	}
 )
 

@@ -49,7 +49,7 @@ func (c *Closets) At(ctx context.Context, slug string) (*Closet, error) {
 }
 
 func (c *Closets) open(info domain.Info) *Closet {
-	return &Closet{Info: info, pieces: c.dir.Pieces(info.ID), changes: c.dir.Changes(info.ID), photos: c.albums.Album(info.ID), categories: c.dir}
+	return &Closet{Info: info, pieces: c.dir.Pieces(info.ID), changes: c.dir.Changes(info.ID), looks: c.dir.Looks(info.ID), photos: c.albums.Album(info.ID), categories: c.dir}
 }
 
 func (c *Closets) Create(ctx context.Context, slug, name string) error {
@@ -95,6 +95,7 @@ type Closet struct {
 	domain.Info
 	pieces     Pieces
 	changes    Changes
+	looks      Looks
 	photos     Photos
 	categories Categories
 }

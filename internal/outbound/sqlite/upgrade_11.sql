@@ -1,5 +1,0 @@
-CREATE TABLE families (
-	id   INTEGER PRIMARY KEY,
-	name TEXT NOT NULL UNIQUE
-) STRICT;
-ALTER TABLE closets ADD COLUMN family_id INTEGER REFERENCES families(id);

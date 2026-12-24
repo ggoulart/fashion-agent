@@ -44,8 +44,8 @@ func NewHandler(closets *usecase.Closets, who Who, log *slog.Logger) (http.Handl
 		sum := sha256.Sum256(b)
 		return "/static/" + name + "?v=" + hex.EncodeToString(sum[:6]), err
 	}
-	for _, page := range []string{"closets", "closet", "piece", "error"} {
-		t, err := template.New("").Funcs(template.FuncMap{"asset": asset}).ParseFS(files, "templates/layout.html", "templates/menu.html", "templates/"+page+".html")
+	for _, page := range []string{"closets", "closet", "piece", "look", "error"} {
+		t, err := template.New("").Funcs(template.FuncMap{"asset": asset}).ParseFS(files, "templates/layout.html", "templates/menu.html", "templates/cover.html", "templates/"+page+".html")
 		if err != nil {
 			return nil, err
 		}
@@ -58,6 +58,7 @@ func NewHandler(closets *usecase.Closets, who Who, log *slog.Logger) (http.Handl
 	pages.HandleFunc("GET /{$}", s.loggedIn(s.showClosets))
 	pages.HandleFunc("GET /{closet}/{$}", s.in(s.showCloset))
 	pages.HandleFunc("GET /{closet}/pecas/{id}", s.in(s.showPiece))
+	pages.HandleFunc("GET /{closet}/looks/{id}", s.in(s.showLook))
 	pages.HandleFunc("GET /{closet}/fotos/{file}", s.in(s.showPhoto))
 	pages.HandleFunc("GET /", s.loggedIn(func(w http.ResponseWriter, _ *http.Request, _ string) { s.notFound(w) }))
 
@@ -167,6 +168,14 @@ func (s *site) showCloset(w http.ResponseWriter, r *http.Request, c visit) {
 	}
 	page := newClosetPage(c.Name, all, groups, r.URL.Query())
 	page.Menu = newMenu(c.own, c.Info, c.visible, all, groups, page.Here)
+	if page.Looks {
+		saved, err := c.Looks(r.Context(), false)
+		if err != nil {
+			s.fail(w, err)
+			return
+		}
+		page.showLooks(saved, newCatalog(groups), r.URL.Query().Get("ocasiao"))
+	}
 	s.render(w, http.StatusOK, "closet", page)
 }
 
@@ -188,13 +197,45 @@ func (s *site) showPiece(w http.ResponseWriter, r *http.Request, c visit) {
 				s.fail(w, err)
 				return
 			}
+			saved, err := c.Looks(r.Context(), false)
+			if err != nil {
+				s.fail(w, err)
+				return
+			}
 			page := newPiecePage(p, c.TshirtTemp)
+			page.Looks = looksWith(saved, p.ID)
 			page.Menu = newMenu(c.own, c.Info, c.visible, all, groups, "")
 			s.render(w, http.StatusOK, "piece", page)
 			return
 		}
 	}
 	s.notFound(w)
+}
+
+func (s *site) showLook(w http.ResponseWriter, r *http.Request, c visit) {
+	saved, err := c.Looks(r.Context(), false)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	i := slices.IndexFunc(saved, func(o domain.Outfit) bool { return strconv.FormatInt(o.ID, 10) == r.PathValue("id") })
+	if i < 0 {
+		s.notFound(w)
+		return
+	}
+	all, err := c.Search(r.Context(), domain.Filter{})
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	groups, err := c.Groups(r.Context())
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	page := newLookPage(saved[i], newCatalog(groups))
+	page.Menu = newMenu(c.own, c.Info, c.visible, all, groups, "")
+	s.render(w, http.StatusOK, "look", page)
 }
 
 var photoFile = regexp.MustCompile(`^([0-9a-f]{32})\.jpg$`)

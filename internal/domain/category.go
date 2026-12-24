@@ -31,7 +31,7 @@ const (
 	ErrUnknownKind   = UserError("a categoria precisa ser tipo, marca, cor, temperatura ou ocasião")
 	ErrFixedWeathers = UserError("a lista de temperaturas é fixa")
 	ErrNoCategory    = UserError("a categoria precisa de um nome")
-	ErrCategoryInUse = UserError("essa categoria está em uso em alguma peça, talvez removida")
+	ErrCategoryInUse = UserError("essa categoria está em uso em alguma peça ou look, talvez removido")
 )
 
 func ParseKind(s string) (Kind, error) {

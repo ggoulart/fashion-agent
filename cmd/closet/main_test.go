@@ -313,6 +313,55 @@ func TestPieceTools(t *testing.T) {
 	}
 }
 
+func TestLookTools(t *testing.T) {
+	a := fakeAccess(t)
+	srv := start(t, config{teamDomain: a.URL, aud: aud})
+	s := connect(t, srv.URL, withHeader{"Cf-Access-Jwt-Assertion", a.token(t, a.key, nil)})
+	ok := func(name string, args map[string]any) map[string]any {
+		t.Helper()
+		r := call(t, s, name, args)
+		if r.IsError {
+			t.Fatalf("%s: %s", name, r.Content[0].(*sdk.TextContent).Text)
+		}
+		return r.StructuredContent.(map[string]any)
+	}
+	ok("ajustar_so_de_camiseta", map[string]any{"graus": 17})
+	ok("criar_categoria", map[string]any{"categoria": "tipo", "nome": "Casaco", "grupo": "Casacos"})
+	ok("criar_categoria", map[string]any{"categoria": "ocasiao", "nome": "Jantar"})
+	ok("adicionar_peca", map[string]any{"peca": "Casaco", "tipo": "Casaco", "posicao": 3, "aquece": 10})
+	ok("adicionar_peca", map[string]any{"peca": "Blusa", "tipo": "Blusa"})
+	saved := ok("salvar_look", map[string]any{"nome": " Jantar  frio ", "pecas": []int{1, 2}, "ocasioes": []string{"Jantar"}})["depois"].(map[string]any)
+	if fmt.Sprintf("%v %v %v %v %v", saved["id"], saved["nome"], saved["serve_ate"], saved["ocasioes"], saved["pecas"]) != "1 Jantar frio 7 [Jantar] [map[id:1 peca:Casaco] map[id:2 peca:Blusa]]" {
+		t.Errorf("saved = %v", saved)
+	}
+	edited := ok("editar_look", map[string]any{"id": 1, "observacao": "Com cinto", "pecas": []int{2, 1}})
+	if before, after := edited["antes"].(map[string]any), edited["depois"].(map[string]any); before["observacao"] != "" || after["observacao"] != "Com cinto" || after["nome"] != "Jantar frio" || fmt.Sprint(after["ocasioes"]) != "[Jantar]" {
+		t.Errorf("edited = %v", edited)
+	}
+	if !call(t, s, "remover_categoria", map[string]any{"categoria": "ocasiao", "nome": "Jantar"}).IsError {
+		t.Error("removed an occasion that a look uses")
+	}
+	ok("remover_peca", map[string]any{"id": 1})
+	if l := ok("listar_looks", nil)["looks"].([]any)[0].(map[string]any); fmt.Sprint(l["pecas_removidas"]) != "[1]" || l["serve_ate"] != nil {
+		t.Errorf("without a piece = %v", l)
+	}
+	ok("remover_look", map[string]any{"id": 1})
+	if now, gone := ok("listar_looks", nil), ok("listar_looks", map[string]any{"removidos": true}); fmt.Sprintf("%v %v", now["total"], gone["total"]) != "0 1" {
+		t.Errorf("after removing it: %v, removed: %v", now, gone)
+	}
+	ok("editar_look", map[string]any{"id": 1, "removido": false})
+	if fmt.Sprint(ok("listar_looks", nil)["total"]) != "1" {
+		t.Error("the look did not come back")
+	}
+	for name, args := range map[string]map[string]any{
+		"salvar_look": {"nome": "X", "pecas": []int{1, 2}}, "editar_look": {"id": 1, "ocasioes": []string{"Nada"}}, "remover_look": {"id": 9},
+	} {
+		if r := call(t, s, name, args); !r.IsError || strings.Contains(r.Content[0].(*sdk.TextContent).Text, "não foi possível") {
+			t.Errorf("%s %v: %+v", name, args, r)
+		}
+	}
+}
+
 func TestEachUserOnlyReachesTheirCloset(t *testing.T) {
 	a := fakeAccess(t)
 	srv := start(t, config{teamDomain: a.URL, aud: aud, uploads: true})
@@ -393,6 +442,17 @@ func TestEachUserOnlyReachesTheirCloset(t *testing.T) {
 	if !call(t, his, "editar_peca", map[string]any{"id": 1, "adicionar_fotos": []string{photoID}}).IsError {
 		t.Error("he used her photo")
 	}
+	result(hers, "salvar_look", map[string]any{"nome": "Dela", "pecas": []int{1, 2}})
+	if got := result(his, "listar_looks", nil); fmt.Sprint(got["total"]) != "0" {
+		t.Errorf("he sees her looks: %v", got)
+	}
+	for name, args := range map[string]map[string]any{
+		"salvar_look": {"nome": "X", "pecas": []int{1, 2}}, "editar_look": {"id": 1, "nome": "X"}, "remover_look": {"id": 1},
+	} {
+		if !call(t, his, name, args).IsError {
+			t.Errorf("he reached her looks with %s", name)
+		}
+	}
 	result(his, "remover_peca", map[string]any{"id": 1})
 	if h := result(his, "historico", nil)["mudancas"].([]any); len(h) != 2 {
 		t.Errorf("he sees %d changes, want 2", len(h))
@@ -407,6 +467,7 @@ func TestEachUserOnlyReachesTheirCloset(t *testing.T) {
 	for name, args := range map[string]map[string]any{
 		"ping": nil, "fotos_pendentes": nil, "listar_categorias": nil, "criar_categoria": {"categoria": "cor", "nome": "Roxo"}, "remover_categoria": {"categoria": "cor", "nome": "Verde"}, "listar_pecas": nil, "historico": nil, "criar_link_upload": nil, "salvar_foto": pic, "ver_foto": {"foto_id": photoID},
 		"adicionar_peca": {"peca": "X", "tipo": "X"}, "editar_peca": {"id": 1, "peca": "X"}, "remover_peca": {"id": 1}, "desfazer": {"mudanca_id": 1}, "ajustar_so_de_camiseta": {"graus": 20},
+		"listar_looks": nil, "salvar_look": {"nome": "X", "pecas": []int{1, 2}}, "editar_look": {"id": 1, "nome": "X"}, "remover_look": {"id": 1},
 	} {
 		if r := call(t, stranger, name, args); !r.IsError || !strings.Contains(r.Content[0].(*sdk.TextContent).Text, domain.ErrNoCloset.Error()) {
 			t.Errorf("someone without a closet used %s: %+v", name, r)

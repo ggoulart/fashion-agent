@@ -24,7 +24,7 @@ var uses = map[domain.Kind]string{
 	domain.Brands:    "SELECT 1 FROM pieces WHERE brand_id = c.id",
 	domain.Colors:    "SELECT 1 FROM piece_colors WHERE color_id = c.id",
 	domain.Weathers:  "SELECT 1 FROM piece_weathers WHERE weather_id = c.id",
-	domain.Occasions: "SELECT 1 FROM piece_occasions WHERE occasion_id = c.id",
+	domain.Occasions: "SELECT 1 FROM piece_occasions WHERE occasion_id = c.id UNION ALL SELECT 1 FROM look_occasions WHERE occasion_id = c.id",
 }
 
 func (s *Store) CategoryNames(ctx context.Context) (map[domain.Kind][]string, error) {

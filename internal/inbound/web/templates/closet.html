@@ -9,7 +9,9 @@
 <p class="sub">Concierge de estilo<br>– {{.Title}} –</p>
 <nav aria-label="Seções">{{range .Tabs}}<a href="{{.URL}}"{{if .Current}} aria-current="page"{{end}}>{{.Label}}</a>{{end}}</nav>
 </header>
-{{if .Looks}}<p class="empty">Para montar um look, peça ao Claude com o conector Closet: ele conhece todas estas peças.</p>{{else}}
+{{if .Looks}}{{with .LookFilters}}<p class="look-filters">{{range .}}<a href="{{.URL}}"{{if .Current}} aria-current="true"{{end}}>{{.Label}}</a>{{end}}</p>{{end}}
+{{with .LookCards}}<div class="grid looks">{{range .}}<a class="card" href="looks/{{.ID}}">{{template "cover" .Cover}}<b>{{.Name}}</b>{{with .About}}<small>{{.}}</small>{{end}}</a>{{end}}</div>
+{{else}}<p class="empty">Nenhum look salvo ainda. Peça ao Claude para montar um com estas peças e, quando gostar, diga “salva esse look”.</p>{{end}}{{else}}
 <form action="./" class="search" role="search">
 {{with .Tab}}<input type="hidden" name="aba" value="{{.}}">{{end}}
 {{with .Group}}<input type="hidden" name="grupo" value="{{.}}">{{end}}

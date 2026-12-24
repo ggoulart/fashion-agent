@@ -83,6 +83,8 @@ type (
 		Chosen            []link
 		ClearURL, BackURL string
 		Looks             bool
+		LookFilters       []link
+		LookCards         []lookCard
 		Sections          []section
 		Grid              bool
 		Shown, Total      int

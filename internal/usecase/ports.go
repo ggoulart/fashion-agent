@@ -13,6 +13,13 @@ type Pieces interface {
 	Update(ctx context.Context, id int64, decide func(domain.Piece) (domain.Change, error)) (domain.Change, error)
 }
 
+type Looks interface {
+	List(ctx context.Context, removed bool) ([]domain.Look, error)
+	Get(ctx context.Context, id int64) (domain.Look, error)
+	Create(ctx context.Context, l domain.Look) (domain.Look, error)
+	Update(ctx context.Context, l domain.Look) error
+}
+
 type Changes interface {
 	Latest(ctx context.Context, pieceID int64, limit int) ([]domain.Change, error)
 	Find(ctx context.Context, id int64) (domain.Change, error)
@@ -46,6 +53,7 @@ type Directory interface {
 	Assign(ctx context.Context, email, slug string) error
 	Pieces(closetID int64) Pieces
 	Changes(closetID int64) Changes
+	Looks(closetID int64) Looks
 }
 
 type Albums interface {
