@@ -13,6 +13,7 @@ import (
 type (
 	detail    struct{ Label, Value string }
 	piecePage struct {
+		Menu              menu
 		Title             string
 		Piece             domain.Piece
 		Photos            []string

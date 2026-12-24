@@ -45,7 +45,7 @@ func NewHandler(closets *usecase.Closets, who Who, log *slog.Logger) (http.Handl
 		return "/static/" + name + "?v=" + hex.EncodeToString(sum[:6]), err
 	}
 	for _, page := range []string{"closets", "closet", "piece", "error"} {
-		t, err := template.New("").Funcs(template.FuncMap{"asset": asset}).ParseFS(files, "templates/layout.html", "templates/"+page+".html")
+		t, err := template.New("").Funcs(template.FuncMap{"asset": asset}).ParseFS(files, "templates/layout.html", "templates/menu.html", "templates/"+page+".html")
 		if err != nil {
 			return nil, err
 		}
@@ -118,6 +118,7 @@ func (s *site) showClosets(w http.ResponseWriter, r *http.Request, email string)
 
 type visit struct {
 	*usecase.Closet
+	own     domain.Info
 	visible []domain.Summary
 }
 
@@ -125,6 +126,14 @@ type visit struct {
 // doesn't exist.
 func (s *site) in(show func(http.ResponseWriter, *http.Request, visit)) http.HandlerFunc {
 	return s.loggedIn(func(w http.ResponseWriter, r *http.Request, email string) {
+		own, err := s.closets.Of(r.Context(), email)
+		if errors.Is(err, domain.ErrNoCloset) {
+			s.notFound(w)
+			return
+		} else if err != nil {
+			s.fail(w, err)
+			return
+		}
 		visible, err := s.closets.VisibleTo(r.Context(), email)
 		if err == nil && !slices.ContainsFunc(visible, func(c domain.Summary) bool { return c.Slug == r.PathValue("closet") }) {
 			err = domain.ErrNoCloset
@@ -141,7 +150,7 @@ func (s *site) in(show func(http.ResponseWriter, *http.Request, visit)) http.Han
 			s.fail(w, err)
 			return
 		}
-		show(w, r, visit{c, visible})
+		show(w, r, visit{c, own.Info, visible})
 	})
 }
 
@@ -157,7 +166,7 @@ func (s *site) showCloset(w http.ResponseWriter, r *http.Request, c visit) {
 		return
 	}
 	page := newClosetPage(c.Name, all, groups, r.URL.Query())
-	page.Menu = newMenu(c.visible, c.ID)
+	page.Menu = newMenu(c.own, c.Info, c.visible, all, groups, page.Here)
 	s.render(w, http.StatusOK, "closet", page)
 }
 
@@ -174,7 +183,14 @@ func (s *site) showPiece(w http.ResponseWriter, r *http.Request, c visit) {
 	}
 	for _, p := range all {
 		if p.ID == id {
-			s.render(w, http.StatusOK, "piece", newPiecePage(p, c.TshirtTemp))
+			groups, err := c.Groups(r.Context())
+			if err != nil {
+				s.fail(w, err)
+				return
+			}
+			page := newPiecePage(p, c.TshirtTemp)
+			page.Menu = newMenu(c.own, c.Info, c.visible, all, groups, "")
+			s.render(w, http.StatusOK, "piece", page)
 			return
 		}
 	}

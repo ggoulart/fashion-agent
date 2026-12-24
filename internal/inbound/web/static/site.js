@@ -4,7 +4,7 @@
     document.querySelector('.open-menu').addEventListener('click', e => { e.preventDefault(); menu.showModal(); });
     menu.querySelector('button').addEventListener('click', () => menu.close());
     menu.addEventListener('click', e => { if (e.target === menu && e.clientX > menu.getBoundingClientRect().right) menu.close(); });
-    menu.querySelector('[aria-current]').addEventListener('click', e => { e.preventDefault(); menu.close(); });
+    menu.querySelectorAll('a').forEach(a => a.addEventListener('click', e => { if (a.href === location.href) { e.preventDefault(); menu.close(); } }));
     // Coming back to this page must not find the menu open.
     addEventListener('pagehide', () => menu.close());
   }

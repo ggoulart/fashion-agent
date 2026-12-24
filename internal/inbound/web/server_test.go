@@ -104,7 +104,7 @@ func open(t *testing.T, email, url string) (int, string, *httptest.ResponseRecor
 			Photos: []string{photoID, photoID}, Link: "https://www.loja.example/x?a=1&b=2", LinkText: "Tricô Loja", PriceCents: 3105,
 			Details: map[string]string{"Decote": "V", "Ajuste": "Slim", "Material": "lã"}},
 		{ID: 3, Name: `<script>alert(1)</script>`, Type: "Bota", Colors: []string{"Cinza"}, Weathers: []string{"Frio"}},
-		{ID: 14, Name: "Capa"},
+		{ID: 14, Name: "Capa", Doubt: "falta o tamanho"},
 	}}, fakeAlbums{}), who, slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatal(err)
@@ -134,6 +134,11 @@ func TestClosetFilters(t *testing.T) {
 		"/?busca=la":                        "2",
 		"/?busca=%231":                      "1",
 		"/?busca=nada":                      "",
+		"/?ver=novidades":                   "14 3 2 1",
+		"/?ver=novidades&cor=Preto":         "2 1",
+		"/?ver=conferir":                    "14",
+		"/?ver=conferir&busca=regata":       "",
+		"/?ver=outra":                       "2 1 3 14",
 	} {
 		code, body, _ := get(t, url)
 		var got []string
@@ -283,11 +288,48 @@ func TestEachPersonSeesOnlyWhatTheyMay(t *testing.T) {
 }
 
 func TestMenu(t *testing.T) {
-	if newMenu(twoClosets[:1], 1) != nil {
-		t.Error("a menu with nothing to choose")
+	groups, _ := fakeDir{}.Groups(t.Context())
+	family := slices.Clone(twoClosets)
+	for i := range family {
+		family[i].Family = "Casa"
 	}
-	want := []menuItem{{"<A>", "<", "/um/", 4, true}, {"B", "B", "/outro/", 0, false}}
-	if got := newMenu(twoClosets, 1); !slices.Equal(got, want) {
-		t.Errorf("menu = %+v", got)
+	own, other := family[1].Info, family[0].Info
+	pieces := []domain.Piece{{ID: 1, Type: "Bota", Doubt: "?"}}
+
+	m := newMenu(own, other, family, pieces, groups, pageURL("aba", "Calçados"))
+	if m.Name != "B" || m.Initial != "B" || m.Family != "Casa" {
+		t.Errorf("the menu is not of the person logged in: %+v", m)
+	}
+	if want := []menuCloset{{"Meu closet", "/outro/", 0, false}, {"<A>", "/um/", 4, true}}; !slices.Equal(m.Closets, want) {
+		t.Errorf("closets = %+v", m.Closets)
+	}
+	if want := []link{{"Tudo", "/um/", false}, {"Calçados", "/um/?aba=Cal%C3%A7ados", true}, {"Looks", "/um/?aba=Looks", false}}; !slices.Equal(m.Sections, want) {
+		t.Errorf("sections = %+v", m.Sections)
+	}
+	if m.News == nil || m.News.URL != "/um/?ver=novidades" || m.ToCheck == nil || m.ToCheck.URL != "/um/?ver=conferir" {
+		t.Errorf("views = %+v %+v", m.News, m.ToCheck)
+	}
+
+	m = newMenu(own, own, family[1:], nil, groups, pageURL())
+	if m.Closets != nil || m.News != nil || m.ToCheck != nil || !m.Sections[0].Current {
+		t.Errorf("menu of an empty closet = %+v", m)
+	}
+}
+
+func TestMenuIsOnEveryClosetPage(t *testing.T) {
+	for url, current := range map[string]string{"/": "/um/", "/?ver=novidades": "/um/?ver=novidades", "/?ver=conferir": "/um/?ver=conferir", "/pecas/1": ""} {
+		_, page, _ := get(t, url)
+		if !strings.Contains(page, `href="/cdn-cgi/access/logout"`) || !strings.Contains(page, `href="/um/?aba=Roupas"`) {
+			t.Errorf("%s has no menu", url)
+		}
+		if current != "" && !strings.Contains(page, `href="`+current+`" aria-current="page"`) {
+			t.Errorf("%s is not marked in the menu", url)
+		}
+	}
+	if _, page, _ := get(t, "/?ver=conferir"); !strings.Contains(page, "<em>falta o tamanho</em>") {
+		t.Error("the doubt is not shown")
+	}
+	if _, page, _ := get(t, "/"); strings.Contains(page, "<em>") {
+		t.Error("the doubt is shown outside its list")
 	}
 }

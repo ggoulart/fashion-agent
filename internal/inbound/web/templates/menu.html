@@ -1,0 +1,12 @@
+{{define "menu"}}<a class="open-menu" href="/?lista" aria-label="Abrir o menu"><svg width="22" height="16" viewBox="0 0 22 16" aria-hidden="true"><path d="M0 1h22M0 8h22M0 15h22"/></svg></a>
+<dialog id="menu" aria-label="Menu">
+<header><span class="mono" aria-hidden="true">{{.Initial}}</span><p><b>{{.Name}}</b>{{with .Family}}<small>Família {{.}}</small>{{end}}</p><button aria-label="Fechar">×</button></header>
+{{with .Closets}}<ul class="switch{{if gt (len .) 2}} many{{end}}" aria-label="Closets">{{range .}}<li><a href="{{.URL}}"{{if .Current}} aria-current="true"{{end}}>{{.Name}}<small>{{if eq .Pieces 0}}vazio{{else if eq .Pieces 1}}1 peça{{else}}{{.Pieces}} peças{{end}}</small></a></li>{{end}}</ul>{{end}}
+<ul class="sections" aria-label="Seções">{{range .Sections}}<li><a href="{{.URL}}"{{if .Current}} aria-current="page"{{end}}>{{.Label}}</a></li>{{end}}</ul>
+{{if or .News .ToCheck}}<ul class="views">
+{{with .News}}<li><a href="{{.URL}}"{{if .Current}} aria-current="page"{{end}}><svg viewBox="0 0 22 22" aria-hidden="true"><path d="M11 2q1 8 9 9q-8 1-9 9q-1-8-9-9q8-1 9-9z"/></svg>{{.Label}}</a></li>{{end}}
+{{with .ToCheck}}<li><a href="{{.URL}}"{{if .Current}} aria-current="page"{{end}}><svg viewBox="0 0 22 22" aria-hidden="true"><path d="M4 3h14v16H4zM8 11l2.5 2.5L15 8.5"/></svg>{{.Label}}</a></li>{{end}}
+</ul>{{end}}
+<a class="leave" href="/cdn-cgi/access/logout"><svg viewBox="0 0 22 22" aria-hidden="true"><path d="M9 3H4v16h5M9 11h10M15 7l4 4-4 4"/></svg>Sair da conta</a>
+</dialog>
+{{end}}

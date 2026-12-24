@@ -7,7 +7,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"unicode/utf8"
 
 	"github.com/ggoulart/fashion-agent/internal/domain"
 )
@@ -68,21 +67,18 @@ type (
 		ID          int64
 		Name, Photo string
 		Whole       bool
+		Doubt       string
 	}
 	section struct {
 		Name, URL string
 		Cards     []card
 	}
-	menuItem struct {
-		Name, Initial, URL string
-		Pieces             int
-		Current            bool
-	}
 	closetPage struct {
-		Menu              []menuItem
+		Menu              menu
 		Title             string
 		Tabs              []link
 		Tab, Group, Text  string
+		View              string
 		Dimensions        []dimension
 		Chosen            []link
 		ClearURL, BackURL string
@@ -90,19 +86,30 @@ type (
 		Sections          []section
 		Grid              bool
 		Shown, Total      int
+		Here              string
 	}
 )
 
 func newClosetPage(name string, all []domain.Piece, groups []domain.Group, q url.Values) closetPage {
 	types := newCatalog(groups)
 	page := closetPage{Title: name, Text: strings.TrimSpace(q.Get("busca")), Total: len(all)}
+	if view := q.Get("ver"); views[view] != "" {
+		page.View = view
+	}
 	page.setTabs(tabsOf(all, groups, types), q.Get("aba"))
+	page.Here = pageURL("aba", page.Tab, "ver", page.View)
 	if page.Looks = page.Tab == looks; page.Looks {
 		return page
 	}
 
 	base := keep(all, func(p domain.Piece) bool { return page.Tab == "" || types.group(p).Tab == page.Tab })
-	if g := q.Get("grupo"); slices.ContainsFunc(base, func(p domain.Piece) bool { return types.group(p).Name == g }) {
+	if page.View != "" {
+		page.BackURL = pageURL()
+	}
+	if page.View == toCheck {
+		base = keep(base, inDoubt)
+	}
+	if g := q.Get("grupo"); page.View == "" && slices.ContainsFunc(base, func(p domain.Piece) bool { return types.group(p).Name == g }) {
 		page.Group, page.BackURL = g, pageURL("aba", page.Tab)
 		base = keep(base, func(p domain.Piece) bool { return types.group(p).Name == g })
 	}
@@ -129,17 +136,25 @@ func newClosetPage(name string, all []domain.Piece, groups []domain.Group, q url
 			})
 		}
 	}
-	page.ClearURL = pageURL("aba", page.Tab, "grupo", page.Group)
+	page.ClearURL = pageURL("aba", page.Tab, "grupo", page.Group, "ver", page.View)
 
 	slices.SortStableFunc(found, func(a, b domain.Piece) int {
+		if page.View == news {
+			return cmp.Compare(b.ID, a.ID)
+		}
 		return cmp.Or(btoi(b.Official)-btoi(a.Official), cmp.Compare(a.ID, b.ID))
 	})
 	page.Shown = len(found)
 
-	if page.Group != "" || page.Text != "" || len(page.Chosen) > 0 {
+	if page.View != "" || page.Group != "" || page.Text != "" || len(page.Chosen) > 0 {
 		page.Grid = true
 		if len(found) > 0 {
-			page.Sections = []section{{Name: cmp.Or(page.Group, "Resultado"), Cards: cards(found, types)}}
+			page.Sections = []section{{Name: cmp.Or(page.Group, views[page.View], "Resultado"), Cards: cards(found, types)}}
+			if page.View == toCheck {
+				for i, p := range found {
+					page.Sections[0].Cards[i].Doubt = p.Doubt
+				}
+			}
 		}
 		return page
 	}
@@ -166,13 +181,13 @@ func tabsOf(all []domain.Piece, groups []domain.Group, types catalog) []string {
 func (page *closetPage) setTabs(tabs []string, asked string) {
 	page.Tabs = []link{{Label: "Tudo", URL: pageURL()}}
 	for _, name := range append(tabs, looks) {
-		current := domain.SameName(name, asked)
+		current := page.View == "" && domain.SameName(name, asked)
 		if current {
 			page.Tab = name
 		}
 		page.Tabs = append(page.Tabs, link{name, pageURL("aba", name), current})
 	}
-	page.Tabs[0].Current = page.Tab == ""
+	page.Tabs[0].Current = page.Tab == "" && page.View == ""
 }
 
 func optionsOf(ps []domain.Piece, values func(domain.Piece) []string, asked []string) []option {
@@ -203,19 +218,6 @@ func newDimension(key, label string, options []option) dimension {
 
 func keep(ps []domain.Piece, wanted func(domain.Piece) bool) []domain.Piece {
 	return slices.DeleteFunc(slices.Clone(ps), func(p domain.Piece) bool { return !wanted(p) })
-}
-
-func newMenu(all []domain.Summary, current int64) []menuItem {
-	if len(all) < 2 {
-		return nil
-	}
-	var out []menuItem
-	for _, c := range all {
-		name := cmp.Or(strings.TrimPrefix(c.Name, "Closet "), c.Name)
-		first, _ := utf8.DecodeRuneInString(name)
-		out = append(out, menuItem{name, strings.ToUpper(string(first)), "/" + c.Slug + "/", c.Pieces, c.ID == current})
-	}
-	return out
 }
 
 func cards(ps []domain.Piece, types catalog) []card {
