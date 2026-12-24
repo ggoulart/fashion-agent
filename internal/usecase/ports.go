@@ -20,6 +20,12 @@ type Looks interface {
 	Update(ctx context.Context, l domain.Look) error
 }
 
+type Wears interface {
+	Record(ctx context.Context, w domain.Wear) error
+	Forget(ctx context.Context, day string, pieces []int64) error
+	Usages(ctx context.Context) (domain.Usages, error)
+}
+
 type Changes interface {
 	Latest(ctx context.Context, pieceID int64, limit int) ([]domain.Change, error)
 	Find(ctx context.Context, id int64) (domain.Change, error)
@@ -54,6 +60,7 @@ type Directory interface {
 	Pieces(closetID int64) Pieces
 	Changes(closetID int64) Changes
 	Looks(closetID int64) Looks
+	Wears(closetID int64) Wears
 }
 
 type Albums interface {

@@ -204,6 +204,12 @@ func (s *site) showPiece(w http.ResponseWriter, r *http.Request, c visit) {
 			}
 			page := newPiecePage(p, c.TshirtTemp)
 			page.Looks = looksWith(saved, p.ID)
+			used, err := c.Usages(r.Context())
+			if err != nil {
+				s.fail(w, err)
+				return
+			}
+			page.Used = usedText("Usada", used.Pieces[p.ID])
 			page.Menu = newMenu(c.own, c.Info, c.visible, all, groups, "")
 			s.render(w, http.StatusOK, "piece", page)
 			return

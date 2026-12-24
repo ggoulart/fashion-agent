@@ -341,6 +341,30 @@ func TestLookTools(t *testing.T) {
 	if !call(t, s, "remover_categoria", map[string]any{"categoria": "ocasiao", "nome": "Jantar"}).IsError {
 		t.Error("removed an occasion that a look uses")
 	}
+	usage := func(tool, list string, i int) string {
+		t.Helper()
+		item := ok(tool, nil)[list].([]any)[i].(map[string]any)
+		return fmt.Sprintf("%v %v", item["usos"], item["ultimo_uso"])
+	}
+	if got := usage("listar_looks", "looks", 0); got != "0 " {
+		t.Errorf("a new look was worn: %s", got)
+	}
+	if worn := ok("registrar_uso", map[string]any{"dia": "2026-12-01", "look": 1}); len(worn["pecas"].([]any)) != 2 {
+		t.Errorf("worn = %v", worn)
+	}
+	ok("registrar_uso", map[string]any{"dia": "2026-12-03", "look": 1, "pecas": []int{2}})
+	if look, coat, blouse := usage("listar_looks", "looks", 0), usage("listar_pecas", "pecas", 0), usage("listar_pecas", "pecas", 1); look != "2 2026-12-03" || coat != "1 2026-12-01" || blouse != "2 2026-12-03" {
+		t.Errorf("usage: look %s, coat %s, blouse %s", look, coat, blouse)
+	}
+	ok("remover_uso", map[string]any{"dia": "2026-12-03", "pecas": []int{2}})
+	if look, blouse := usage("listar_looks", "looks", 0), usage("listar_pecas", "pecas", 1); look != "1 2026-12-01" || blouse != look {
+		t.Errorf("after correcting: look %s, blouse %s", look, blouse)
+	}
+	for _, args := range []map[string]any{{"dia": "2026-12-01"}, {"dia": "ontem", "pecas": []int{1}}, {"dia": "2199-01-01", "pecas": []int{1}}, {"dia": "2026-12-01", "pecas": []int{1, 99}}, {"dia": "2026-12-01", "look": 9}} {
+		if r := call(t, s, "registrar_uso", args); !r.IsError || strings.Contains(r.Content[0].(*sdk.TextContent).Text, "não foi possível") {
+			t.Errorf("registrar_uso %v: %+v", args, r)
+		}
+	}
 	ok("remover_peca", map[string]any{"id": 1})
 	if l := ok("listar_looks", nil)["looks"].([]any)[0].(map[string]any); fmt.Sprint(l["pecas_removidas"]) != "[1]" || l["serve_ate"] != nil {
 		t.Errorf("without a piece = %v", l)
@@ -360,6 +384,15 @@ func TestLookTools(t *testing.T) {
 			t.Errorf("%s %v: %+v", name, args, r)
 		}
 	}
+}
+
+func sameFields(want, got any) bool {
+	for k, v := range want.(map[string]any) {
+		if fmt.Sprint(got.(map[string]any)[k]) != fmt.Sprint(v) {
+			return false
+		}
+	}
+	return true
 }
 
 func TestEachUserOnlyReachesTheirCloset(t *testing.T) {
@@ -442,12 +475,14 @@ func TestEachUserOnlyReachesTheirCloset(t *testing.T) {
 	if !call(t, his, "editar_peca", map[string]any{"id": 1, "adicionar_fotos": []string{photoID}}).IsError {
 		t.Error("he used her photo")
 	}
+	result(hers, "registrar_uso", map[string]any{"dia": "2026-12-01", "pecas": []int{1}})
 	result(hers, "salvar_look", map[string]any{"nome": "Dela", "pecas": []int{1, 2}})
 	if got := result(his, "listar_looks", nil); fmt.Sprint(got["total"]) != "0" {
 		t.Errorf("he sees her looks: %v", got)
 	}
 	for name, args := range map[string]map[string]any{
 		"salvar_look": {"nome": "X", "pecas": []int{1, 2}}, "editar_look": {"id": 1, "nome": "X"}, "remover_look": {"id": 1},
+		"registrar_uso": {"dia": "2026-12-01", "pecas": []int{2}}, "remover_uso": {"dia": "2026-12-01", "pecas": []int{1}},
 	} {
 		if !call(t, his, name, args).IsError {
 			t.Errorf("he reached her looks with %s", name)
@@ -460,7 +495,7 @@ func TestEachUserOnlyReachesTheirCloset(t *testing.T) {
 	if h := result(hers, "historico", map[string]any{"id": 1})["mudancas"].([]any); len(h) != 1 {
 		t.Errorf("her piece 1 has %d changes, want 1", len(h))
 	}
-	if list := result(hers, "listar_pecas", nil); fmt.Sprint(list["total"]) != "2" || fmt.Sprint(list["pecas"].([]any)[0]) != fmt.Sprint(saia["depois"]) {
+	if list := result(hers, "listar_pecas", nil); fmt.Sprint(list["total"]) != "2" || !sameFields(saia["depois"], list["pecas"].([]any)[0]) || fmt.Sprintf("%v", list["pecas"].([]any)[0].(map[string]any)["usos"]) != "1" {
 		t.Errorf("her closet changed: %v", list)
 	}
 
@@ -468,6 +503,7 @@ func TestEachUserOnlyReachesTheirCloset(t *testing.T) {
 		"ping": nil, "fotos_pendentes": nil, "listar_categorias": nil, "criar_categoria": {"categoria": "cor", "nome": "Roxo"}, "remover_categoria": {"categoria": "cor", "nome": "Verde"}, "listar_pecas": nil, "historico": nil, "criar_link_upload": nil, "salvar_foto": pic, "ver_foto": {"foto_id": photoID},
 		"adicionar_peca": {"peca": "X", "tipo": "X"}, "editar_peca": {"id": 1, "peca": "X"}, "remover_peca": {"id": 1}, "desfazer": {"mudanca_id": 1}, "ajustar_so_de_camiseta": {"graus": 20},
 		"listar_looks": nil, "salvar_look": {"nome": "X", "pecas": []int{1, 2}}, "editar_look": {"id": 1, "nome": "X"}, "remover_look": {"id": 1},
+		"registrar_uso": {"dia": "2026-12-01", "pecas": []int{1}}, "remover_uso": {"dia": "2026-12-01", "pecas": []int{1}},
 	} {
 		if r := call(t, stranger, name, args); !r.IsError || !strings.Contains(r.Content[0].(*sdk.TextContent).Text, domain.ErrNoCloset.Error()) {
 			t.Errorf("someone without a closet used %s: %+v", name, r)

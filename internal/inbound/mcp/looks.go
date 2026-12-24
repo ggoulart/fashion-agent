@@ -17,6 +17,7 @@ type (
 		Missing   []int64     `json:"pecas_removidas" jsonschema:"números das peças do look que saíram do closet; ofereça trocar"`
 		GoodTo    *int64      `json:"serve_ate" jsonschema:"menor temperatura, em °C, para a qual o look serve; nulo se não se sabe"`
 		Removed   bool        `json:"removido"`
+		usage
 	}
 	lookPiece struct {
 		ID   int64  `json:"id"`
@@ -55,7 +56,7 @@ type (
 func addLookTools(s *sdk.Server, cfg Config) {
 	sdk.AddTool(s, &sdk.Tool{
 		Name: "listar_looks", Title: "Listar looks", Annotations: readOnly,
-		Description: "Lista os looks que a pessoa salvou, com as peças e a menor temperatura para a qual cada um serve.",
+		Description: "Lista os looks que a pessoa salvou, com as peças e a menor temperatura para a qual cada um serve. " + usageRule,
 	}, answering(cfg, listLooks))
 
 	sdk.AddTool(s, &sdk.Tool{
@@ -112,7 +113,7 @@ func changeLook(ctx context.Context, v visit, id int64, e domain.LookEdit) (look
 
 func toLook(o domain.Outfit) look {
 	out := look{ID: o.ID, Name: o.Name, Note: o.Note, Occasions: append([]string{}, o.Occasions...), Pieces: []lookPiece{},
-		Missing: append([]int64{}, o.Missing...), Removed: o.Removed}
+		Missing: append([]int64{}, o.Missing...), Removed: o.Removed, usage: usage(o.Usage)}
 	for _, p := range o.Worn {
 		out.Pieces = append(out.Pieces, lookPiece{p.ID, p.Name})
 	}

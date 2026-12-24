@@ -6,6 +6,7 @@
 </div>
 <div class="text">
 <h1 class="name">{{.Piece.Name}}</h1><p class="number">Nº {{.Piece.ID}}</p>
+{{with .Used}}<p class="used">{{.}}</p>{{end}}
 {{if .Tags}}<h2>Categorias</h2><ul class="chips">{{range .Tags}}<li class="tag">{{.}}</li>{{end}}</ul>{{end}}
 {{with .Piece.Doubt}}<p class="note">A confirmar: {{.}}</p>{{end}}
 {{if or .Shop .Price}}<h2>{{if .Shop}}Na loja{{else}}Preço{{end}}</h2>

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/ggoulart/fashion-agent/internal/domain"
 )
@@ -18,12 +19,12 @@ type (
 		Cover       []card
 	}
 	lookPage struct {
-		Menu              menu
-		Title             string
-		Look              domain.Outfit
-		Occasions, GoodTo string
-		Cover, Pieces     []card
-		Missing           int
+		Menu                    menu
+		Title                   string
+		Look                    domain.Outfit
+		Occasions, GoodTo, Used string
+		Cover, Pieces           []card
+		Missing                 int
 	}
 )
 
@@ -84,7 +85,7 @@ func newLookPage(o domain.Outfit, types catalog) lookPage {
 			pieces[i].Photo = "../" + p.Photo
 		}
 	}
-	return lookPage{Title: o.Name, Look: o, Occasions: strings.Join(o.Occasions, ", "), GoodTo: goodTo(o),
+	return lookPage{Title: o.Name, Look: o, Occasions: strings.Join(o.Occasions, ", "), GoodTo: goodTo(o), Used: usedText("Usado", o.Usage),
 		Cover: firstTiles(pieces), Pieces: pieces, Missing: len(o.Missing)}
 }
 
@@ -96,4 +97,16 @@ func looksWith(all []domain.Outfit, piece int64) []link {
 		}
 	}
 	return out
+}
+
+func usedText(verb string, u domain.Usage) string {
+	last, err := time.Parse(time.DateOnly, u.Last)
+	if err != nil {
+		return ""
+	}
+	day := last.Format("02/01/2006")
+	if u.Days == 1 {
+		return verb + " 1 vez, em " + day
+	}
+	return fmt.Sprintf("%s %d vezes, a última em %s", verb, u.Days, day)
 }

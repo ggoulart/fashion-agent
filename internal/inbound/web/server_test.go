@@ -56,6 +56,20 @@ func (fakeDir) Groups(context.Context) ([]domain.Group, error) {
 		{Name: "Acessórios", Tab: "Acessórios", Types: []string{"Relógio"}}}, nil
 }
 
+type fakeWears struct {
+	usecase.Wears
+	all domain.Usages
+}
+
+func (f fakeWears) Usages(context.Context) (domain.Usages, error) { return f.all, nil }
+
+func (fakeDir) Wears(id int64) usecase.Wears {
+	if id != 1 {
+		return fakeWears{}
+	}
+	return fakeWears{all: domain.Usages{Pieces: map[int64]domain.Usage{2: {Days: 6, Last: "2026-12-24"}}, Looks: map[int64]domain.Usage{1: {Days: 1, Last: "2027-03-02"}}}}
+}
+
 type fakeLooks struct {
 	usecase.Looks
 	all []domain.Look
@@ -198,6 +212,15 @@ func TestLooks(t *testing.T) {
 	}
 	if _, page, _ := open(t, "outro@x.y", "/outro/?aba=looks"); !strings.Contains(page, "Nenhum look salvo") {
 		t.Error("no hint on how to save a look")
+	}
+}
+
+func TestUsageIsShown(t *testing.T) {
+	for url, want := range map[string]string{"/pecas/2": "Usada 6 vezes, a última em 24/12/2026", "/looks/1": "Usado 1 vez, em 02/03/2027", "/pecas/1": "", "/looks/2": ""} {
+		_, page, _ := get(t, url)
+		if want == "" && strings.Contains(page, `class="used"`) || !strings.Contains(page, want) {
+			t.Errorf("%s doesn't say %q", url, want)
+		}
 	}
 }
 

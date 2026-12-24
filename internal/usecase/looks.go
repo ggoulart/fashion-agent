@@ -86,6 +86,10 @@ func (c *Closet) dress(ctx context.Context, looks ...domain.Look) ([]domain.Outf
 	if err != nil {
 		return nil, err
 	}
+	used, err := c.wears.Usages(ctx)
+	if err != nil {
+		return nil, err
+	}
 	inCloset := make(map[int64]domain.Piece, len(pieces))
 	for _, p := range pieces {
 		inCloset[p.ID] = p
@@ -93,6 +97,7 @@ func (c *Closet) dress(ctx context.Context, looks ...domain.Look) ([]domain.Outf
 	out := make([]domain.Outfit, len(looks))
 	for i, l := range looks {
 		out[i] = l.Dress(inCloset, groups, c.TshirtTemp)
+		out[i].Usage = used.Looks[l.ID]
 	}
 	return out, nil
 }

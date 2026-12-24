@@ -77,6 +77,7 @@ type Outfit struct {
 	// GoodTo is the lowest °C the look is good for; it means nothing unless Known.
 	GoodTo int64
 	Known  bool
+	Usage  Usage
 }
 
 func (l Look) Dress(inCloset map[int64]Piece, groups []Group, tshirtTemp int64) Outfit {

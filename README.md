@@ -66,6 +66,7 @@ No servidor: `docker compose exec closet /closet list`. Pode rodar com o site no
 
 - Peças: `listar_pecas`, `adicionar_peca`, `editar_peca`, `remover_peca`
 - Looks: `listar_looks`, `salvar_look`, `editar_look`, `remover_look` (sem histórico: a ação devolve o antes e o depois)
+- Uso: `registrar_uso`, `remover_uso` (o que a pessoa vestiu em cada dia)
 - Categorias: `listar_categorias`, `criar_categoria`, `remover_categoria` (só se nenhuma peça ou look usar)
 - Histórico: `historico`, `desfazer`
 - Fotos: `adicionar_foto` (abre a caixa, até 30 fotos por vez), `salvar_foto` (só a caixa usa),
@@ -80,7 +81,7 @@ A caixa embute o cliente oficial `@modelcontextprotocol/ext-apps` 1.7.5 (MIT), e
 
 As tabelas são `closets`, `users` (e-mail e closet de cada um), `pieces` (peças), `types`, `brands`, `colors`, `weathers` e `occasions`
 (categorias), `piece_colors`, `piece_weathers` e `piece_occasions` (ligações), `piece_details`
-(ficha da loja), `photos` e `changes` (histórico das peças), e `looks`, `look_pieces` e `look_occasions`.
+(ficha da loja), `photos` e `changes` (histórico das peças), e `looks`, `look_pieces` e `look_occasions`, e `wears` (peça e dia em que foi usada, com o look se houve um).
 A temperatura de um look não fica guardada: sai do `warmth` das peças e do `tshirt_temp` do closet.
 Cada closet numera as suas peças a partir de 1 (`number`); as categorias servem a todos. Uma peça só aceita categorias que já existem;
 um nome novo entra com `criar_categoria`, e as temperaturas são fixas.
@@ -88,5 +89,5 @@ Cada tipo pertence a um grupo (tabela `groups`, lista fixa), e cada grupo a uma 
 monta a tela. Abas e grupos sem peças não aparecem.
 
 Em `CLOSET_DATA_DIR`: `closet.db` (SQLite, com os arquivos `-wal` e `-shm` ao lado) e
-`photos/`, com uma pasta por closet. Nada é apagado: remover só esconde a peça ou o look, e toda mudança de peça guarda o antes e o
+`photos/`, com uma pasta por closet. Nada é apagado, fora um uso registrado por engano: remover só esconde a peça ou o look, e toda mudança de peça guarda o antes e o
 depois, então pode ser desfeita.

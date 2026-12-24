@@ -19,6 +19,7 @@ type (
 		Photos            []string
 		Tags              []string
 		Price, Shop, Note string
+		Used              string
 		Warmth, Details   []detail
 		Looks             []link
 	}

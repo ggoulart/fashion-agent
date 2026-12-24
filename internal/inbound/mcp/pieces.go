@@ -44,10 +44,14 @@ type (
 		Occasion string `json:"ocasiao,omitempty"`
 		Removed  bool   `json:"removidas,omitempty" jsonschema:"true lista só as peças removidas"`
 	}
+	listedPiece struct {
+		piece
+		usage
+	}
 	pieceList struct {
-		Total  int     `json:"total"`
-		Tshirt int64   `json:"so_de_camiseta" jsonschema:"menor temperatura, em °C, em que a pessoa fica bem só de camiseta; 0 se não se sabe"`
-		Pieces []piece `json:"pecas"`
+		Total  int           `json:"total"`
+		Tshirt int64         `json:"so_de_camiseta" jsonschema:"menor temperatura, em °C, em que a pessoa fica bem só de camiseta; 0 se não se sabe"`
+		Pieces []listedPiece `json:"pecas"`
 	}
 	addInput struct {
 		Name       string            `json:"peca" jsonschema:"nome curto da peça, por exemplo: Calça jeans reta"`
@@ -112,7 +116,7 @@ const warmthRule = `Preencha posicao e aquece só em peças do tronco que esquen
 func addPieceTools(s *sdk.Server, cfg Config) {
 	sdk.AddTool(s, &sdk.Tool{
 		Name: "listar_pecas", Title: "Listar peças", Annotations: readOnly,
-		Description: "Lista as peças do closet. Os filtros são opcionais e ignoram acentos e maiúsculas. " + dressingRule,
+		Description: "Lista as peças do closet. Os filtros são opcionais e ignoram acentos e maiúsculas. " + dressingRule + "\n" + usageRule,
 	}, answering(cfg, listPieces))
 
 	sdk.AddTool(s, &sdk.Tool{
@@ -150,9 +154,13 @@ func addPieceTools(s *sdk.Server, cfg Config) {
 
 func listPieces(ctx context.Context, v visit, in listInput) (pieceList, error) {
 	found, err := v.Search(ctx, domain.Filter(in))
-	out := pieceList{Total: len(found), Tshirt: v.TshirtTemp, Pieces: []piece{}}
+	if err != nil {
+		return pieceList{}, err
+	}
+	used, err := v.Usages(ctx)
+	out := pieceList{Total: len(found), Tshirt: v.TshirtTemp, Pieces: []listedPiece{}}
 	for _, p := range found {
-		out.Pieces = append(out.Pieces, piece(p))
+		out.Pieces = append(out.Pieces, listedPiece{piece(p), usage(used.Pieces[p.ID])})
 	}
 	return out, err
 }
