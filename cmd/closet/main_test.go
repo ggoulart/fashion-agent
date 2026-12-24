@@ -100,7 +100,7 @@ func start(t *testing.T, cfg config) *httptest.Server {
 	}
 	for kind, names := range map[domain.Kind][]string{domain.Types: {"Blusa", "Saia", "Bota"}, domain.Brands: {"Zara", "Hering"}, domain.Colors: {"Azul", "Branco", "Verde"}} {
 		for _, name := range names {
-			if err := pieces.AddCategory(t.Context(), domain.Category{Kind: kind, Name: name, Group: "Calçados"}); err != nil {
+			if err := pieces.AddCategory(t.Context(), domain.Category{Kind: kind, Name: name, Group: "Botas"}); err != nil {
 				t.Fatal(err)
 			}
 		}

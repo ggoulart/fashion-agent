@@ -26,13 +26,16 @@ INSERT INTO groups (id, name, tab) VALUES
 	(4, 'Calças', 'Roupas'),
 	(5, 'Casacos', 'Roupas'),
 	(6, 'Meias', 'Roupas'),
-	(7, 'Calçados', 'Calçados'),
-	(8, 'Bolsas', 'Acessórios'),
-	(9, 'Bonés e gorros', 'Acessórios'),
-	(10, 'Relógios', 'Acessórios'),
-	(11, 'Óculos', 'Acessórios'),
-	(12, 'Cintos, cachecóis e luvas', 'Acessórios'),
-	(13, 'Outros acessórios', 'Acessórios');
+	(7, 'Tênis', 'Calçados'),
+	(8, 'Botas', 'Calçados'),
+	(9, 'Sapatos e saltos', 'Calçados'),
+	(10, 'Sandálias e chinelos', 'Calçados'),
+	(11, 'Bolsas', 'Acessórios'),
+	(12, 'Bonés e gorros', 'Acessórios'),
+	(13, 'Relógios', 'Acessórios'),
+	(14, 'Óculos', 'Acessórios'),
+	(15, 'Cintos, cachecóis e luvas', 'Acessórios'),
+	(16, 'Outros acessórios', 'Acessórios');
 CREATE TABLE types (
 	id       INTEGER PRIMARY KEY,
 	name     TEXT NOT NULL UNIQUE,
