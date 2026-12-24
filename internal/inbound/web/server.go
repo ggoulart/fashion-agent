@@ -15,6 +15,7 @@ import (
 	"strconv"
 
 	"github.com/ggoulart/fashion-agent/internal/domain"
+	"github.com/ggoulart/fashion-agent/internal/inbound/web/classic"
 	"github.com/ggoulart/fashion-agent/internal/usecase"
 )
 
@@ -60,11 +61,23 @@ func NewHandler(closets *usecase.Closets, who Who, log *slog.Logger) (http.Handl
 	pages.HandleFunc("GET /{closet}/pecas/{id}", s.in(s.showPiece))
 	pages.HandleFunc("GET /{closet}/looks/{id}", s.in(s.showLook))
 	pages.HandleFunc("GET /{closet}/fotos/{file}", s.in(s.showPhoto))
-	pages.HandleFunc("GET /", s.loggedIn(func(w http.ResponseWriter, _ *http.Request, _ string) { s.notFound(w) }))
+	pages.HandleFunc("GET /", s.loggedIn(func(w http.ResponseWriter, r *http.Request, _ string) { s.notFound(w, r) }))
 
 	mux := http.NewServeMux()
 	mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServerFS(static)))
-	mux.Handle("GET /", pages)
+	before, err := classic.NewHandler(closets, classic.Who(who), log, themes)
+	if err != nil {
+		return nil, err
+	}
+	mux.Handle("GET "+classic.Static, before)
+	mux.HandleFunc("GET /", func(w http.ResponseWriter, r *http.Request) {
+		if themeOf(r) == old {
+			before.ServeHTTP(w, r)
+			return
+		}
+		pages.ServeHTTP(w, r)
+	})
+	mux.HandleFunc("POST /tema", s.loggedIn(s.chooseTheme))
 	return secure(mux), nil
 }
 
@@ -88,7 +101,7 @@ func (s *site) loggedIn(show func(http.ResponseWriter, *http.Request, string)) h
 		email, err := s.who(r)
 		if err != nil {
 			s.log.Warn("login refused", "err", err)
-			s.render(w, http.StatusUnauthorized, "error", errorPage{"Entre de novo", "Não foi possível confirmar o seu login. Feche esta página e abra o closet outra vez."})
+			s.render(w, r, http.StatusUnauthorized, "error", errorPage{"Entre de novo", "Não foi possível confirmar o seu login. Feche esta página e abra o closet outra vez."})
 			return
 		}
 		show(w, r, email)
@@ -98,10 +111,10 @@ func (s *site) loggedIn(show func(http.ResponseWriter, *http.Request, string)) h
 func (s *site) showClosets(w http.ResponseWriter, r *http.Request, email string) {
 	own, err := s.closets.Of(r.Context(), email)
 	if errors.Is(err, domain.ErrNoCloset) {
-		s.render(w, http.StatusForbidden, "error", errorPage{"Sem closet", "Você entrou como " + email + ", mas esta conta ainda não tem um closet."})
+		s.render(w, r, http.StatusForbidden, "error", errorPage{"Sem closet", "Você entrou como " + email + ", mas esta conta ainda não tem um closet."})
 		return
 	} else if err != nil {
-		s.fail(w, err)
+		s.fail(w, r, err)
 		return
 	}
 	if !r.URL.Query().Has("lista") {
@@ -111,10 +124,10 @@ func (s *site) showClosets(w http.ResponseWriter, r *http.Request, email string)
 	}
 	visible, err := s.closets.VisibleTo(r.Context(), email)
 	if err != nil {
-		s.fail(w, err)
+		s.fail(w, r, err)
 		return
 	}
-	s.render(w, http.StatusOK, "closets", closetsPage{"Closets", visible})
+	s.render(w, r, http.StatusOK, "closets", closetsPage{"Closets", visible})
 }
 
 type visit struct {
@@ -129,10 +142,10 @@ func (s *site) in(show func(http.ResponseWriter, *http.Request, visit)) http.Han
 	return s.loggedIn(func(w http.ResponseWriter, r *http.Request, email string) {
 		own, err := s.closets.Of(r.Context(), email)
 		if errors.Is(err, domain.ErrNoCloset) {
-			s.notFound(w)
+			s.notFound(w, r)
 			return
 		} else if err != nil {
-			s.fail(w, err)
+			s.fail(w, r, err)
 			return
 		}
 		visible, err := s.closets.VisibleTo(r.Context(), email)
@@ -140,15 +153,15 @@ func (s *site) in(show func(http.ResponseWriter, *http.Request, visit)) http.Han
 			err = domain.ErrNoCloset
 		}
 		if errors.Is(err, domain.ErrNoCloset) {
-			s.notFound(w)
+			s.notFound(w, r)
 			return
 		} else if err != nil {
-			s.fail(w, err)
+			s.fail(w, r, err)
 			return
 		}
 		c, err := s.closets.At(r.Context(), r.PathValue("closet"))
 		if err != nil {
-			s.fail(w, err)
+			s.fail(w, r, err)
 			return
 		}
 		show(w, r, visit{c, own.Info, visible})
@@ -158,90 +171,94 @@ func (s *site) in(show func(http.ResponseWriter, *http.Request, visit)) http.Han
 func (s *site) showCloset(w http.ResponseWriter, r *http.Request, c visit) {
 	all, err := c.Search(r.Context(), domain.Filter{})
 	if err != nil {
-		s.fail(w, err)
+		s.fail(w, r, err)
 		return
 	}
 	groups, err := c.Groups(r.Context())
 	if err != nil {
-		s.fail(w, err)
+		s.fail(w, r, err)
 		return
 	}
 	page := newClosetPage(c.Name, all, groups, r.URL.Query())
-	page.Menu = newMenu(c.own, c.Info, c.visible, all, groups, page.Here)
-	if page.Looks {
+	page.Menu = newMenu(c.own, c.Info, c.visible, all, groups, page.Here).at(r)
+	if page.Looks || page.Home != nil {
 		saved, err := c.Looks(r.Context(), false)
 		if err != nil {
-			s.fail(w, err)
+			s.fail(w, r, err)
 			return
 		}
-		page.showLooks(saved, newCatalog(groups), r.URL.Query().Get("ocasiao"))
+		if page.Home != nil {
+			page.Home.showLook(saved)
+		} else {
+			page.showLooks(saved, r.URL.Query().Get("ocasiao"))
+		}
 	}
-	s.render(w, http.StatusOK, "closet", page)
+	s.render(w, r, http.StatusOK, "closet", page)
 }
 
 func (s *site) showPiece(w http.ResponseWriter, r *http.Request, c visit) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil {
-		s.notFound(w)
+		s.notFound(w, r)
 		return
 	}
 	all, err := c.Search(r.Context(), domain.Filter{})
 	if err != nil {
-		s.fail(w, err)
+		s.fail(w, r, err)
 		return
 	}
 	for _, p := range all {
 		if p.ID == id {
 			groups, err := c.Groups(r.Context())
 			if err != nil {
-				s.fail(w, err)
+				s.fail(w, r, err)
 				return
 			}
 			saved, err := c.Looks(r.Context(), false)
 			if err != nil {
-				s.fail(w, err)
+				s.fail(w, r, err)
 				return
 			}
 			page := newPiecePage(p, c.TshirtTemp)
 			page.Looks = looksWith(saved, p.ID)
 			used, err := c.Usages(r.Context())
 			if err != nil {
-				s.fail(w, err)
+				s.fail(w, r, err)
 				return
 			}
 			page.Used = usedText("Usada", used.Pieces[p.ID])
-			page.Menu = newMenu(c.own, c.Info, c.visible, all, groups, "")
-			s.render(w, http.StatusOK, "piece", page)
+			page.Menu = newMenu(c.own, c.Info, c.visible, all, groups, "").at(r)
+			s.render(w, r, http.StatusOK, "piece", page)
 			return
 		}
 	}
-	s.notFound(w)
+	s.notFound(w, r)
 }
 
 func (s *site) showLook(w http.ResponseWriter, r *http.Request, c visit) {
 	saved, err := c.Looks(r.Context(), false)
 	if err != nil {
-		s.fail(w, err)
+		s.fail(w, r, err)
 		return
 	}
 	i := slices.IndexFunc(saved, func(o domain.Outfit) bool { return strconv.FormatInt(o.ID, 10) == r.PathValue("id") })
 	if i < 0 {
-		s.notFound(w)
+		s.notFound(w, r)
 		return
 	}
 	all, err := c.Search(r.Context(), domain.Filter{})
 	if err != nil {
-		s.fail(w, err)
+		s.fail(w, r, err)
 		return
 	}
 	groups, err := c.Groups(r.Context())
 	if err != nil {
-		s.fail(w, err)
+		s.fail(w, r, err)
 		return
 	}
-	page := newLookPage(saved[i], newCatalog(groups))
-	page.Menu = newMenu(c.own, c.Info, c.visible, all, groups, "")
-	s.render(w, http.StatusOK, "look", page)
+	page := newLookPage(saved[i])
+	page.Menu = newMenu(c.own, c.Info, c.visible, all, groups, "").at(r)
+	s.render(w, r, http.StatusOK, "look", page)
 }
 
 var photoFile = regexp.MustCompile(`^([0-9a-f]{32})\.jpg$`)
@@ -249,15 +266,15 @@ var photoFile = regexp.MustCompile(`^([0-9a-f]{32})\.jpg$`)
 func (s *site) showPhoto(w http.ResponseWriter, r *http.Request, c visit) {
 	m := photoFile.FindStringSubmatch(r.PathValue("file"))
 	if m == nil {
-		s.notFound(w)
+		s.notFound(w, r)
 		return
 	}
 	b, err := c.Photo(m[1])
 	if errors.Is(err, domain.ErrPhotoNotFound) {
-		s.notFound(w)
+		s.notFound(w, r)
 		return
 	} else if err != nil {
-		s.fail(w, err)
+		s.fail(w, r, err)
 		return
 	}
 	w.Header().Set("Content-Type", "image/jpeg")
@@ -267,18 +284,23 @@ func (s *site) showPhoto(w http.ResponseWriter, r *http.Request, c visit) {
 
 type errorPage struct{ Title, Message string }
 
-func (s *site) notFound(w http.ResponseWriter) {
-	s.render(w, http.StatusNotFound, "error", errorPage{"Não encontrada", "Essa página ou peça não existe, ou foi removida."})
+func (s *site) notFound(w http.ResponseWriter, r *http.Request) {
+	s.render(w, r, http.StatusNotFound, "error", errorPage{"Não encontrada", "Essa página ou peça não existe, ou foi removida."})
 }
 
-func (s *site) fail(w http.ResponseWriter, err error) {
+func (s *site) fail(w http.ResponseWriter, r *http.Request, err error) {
 	s.log.Error("site", "err", err)
-	s.render(w, http.StatusInternalServerError, "error", errorPage{"Erro", "Não foi possível abrir o closet agora. Tente de novo."})
+	s.render(w, r, http.StatusInternalServerError, "error", errorPage{"Erro", "Não foi possível abrir o closet agora. Tente de novo."})
 }
 
-func (s *site) render(w http.ResponseWriter, status int, page string, data any) {
+type layout struct {
+	Theme string
+	Page  any
+}
+
+func (s *site) render(w http.ResponseWriter, r *http.Request, status int, page string, data any) {
 	var b bytes.Buffer
-	if err := s.pages[page].ExecuteTemplate(&b, "layout", data); err != nil {
+	if err := s.pages[page].ExecuteTemplate(&b, "layout", layout{themeOf(r), data}); err != nil {
 		s.log.Error("render", "page", page, "err", err)
 		http.Error(w, "erro ao montar a página", http.StatusInternalServerError)
 		return

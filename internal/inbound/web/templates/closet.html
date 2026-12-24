@@ -1,34 +1,36 @@
-{{define "card"}}<a class="card{{if .Whole}} whole{{end}}" href="pecas/{{.ID}}">
-<span class="frame">{{if .Photo}}<img src="{{.Photo}}" alt="" loading="lazy">{{else}}<span class="blank">sem foto</span>{{end}}</span>
-<b>{{.Name}}</b><small>Nº {{.ID}}</small>{{with .Doubt}}<em>{{.}}</em>{{end}}</a>{{end}}
+{{define "field"}}<label class="field">{{template "lens"}}<input id="busca" type="search" name="busca" value="{{.}}" placeholder="Buscar peça, marca ou nº" aria-label="Buscar"></label>{{end}}
+{{define "card"}}<a class="card" href="pecas/{{.ID}}">
+{{template "tile" .}}
+{{with .Brand}}<b>{{.}}</b>{{end}}<span class="name">{{.Name}}</span>{{with .Price}}<span class="cost">{{.}}</span>{{end}}{{with .Doubt}}<em>{{.}}</em>{{end}}</a>{{end}}
 
-{{define "content"}}{{template "menu" .Menu}}<main>
-<header>
-<img class="art" src="{{asset "art.svg"}}" alt="" width="390" height="222">
-<h1 class="brand"><a href="./">Fashion Agent</a></h1>
-<p class="sub">Concierge de estilo<br>– {{.Title}} –</p>
-<nav aria-label="Seções">{{range .Tabs}}<a href="{{.URL}}"{{if .Current}} aria-current="page"{{end}}>{{.Label}}</a>{{end}}</nav>
-</header>
-{{if .Looks}}{{with .LookFilters}}<p class="look-filters">{{range .}}<a href="{{.URL}}"{{if .Current}} aria-current="true"{{end}}>{{.Label}}</a>{{end}}</p>{{end}}
-{{with .LookCards}}<div class="grid looks">{{range .}}<a class="card" href="looks/{{.ID}}">{{template "cover" .Cover}}<b>{{.Name}}</b>{{with .About}}<small>{{.}}</small>{{end}}</a>{{end}}</div>
-{{else}}<p class="empty">Nenhum look salvo ainda. Peça ao Claude para montar um com estas peças e, quando gostar, diga “salva esse look”.</p>{{end}}{{else}}
-<form action="./" class="search" role="search">
+{{define "content"}}{{template "bar" .Menu}}<main>
+<nav class="tabs" aria-label="Seções">{{range .Tabs}}<a href="{{.URL}}"{{if .Current}} aria-current="page"{{end}}>{{.Label}}</a>{{end}}</nav>
+{{if .Looks}}{{with .LookFilters}}<p class="pills">{{range .}}<a href="{{.URL}}"{{if .Current}} aria-current="true"{{end}}>{{.Label}}</a>{{end}}</p>{{end}}
+{{with .LookCards}}<div class="looks">{{range .}}{{template "look" .}}{{end}}</div>
+{{else}}<p class="empty">Nenhum look salvo ainda. Peça ao Claude para montar um com estas peças e, quando gostar, diga “salva esse look”.</p>{{end}}{{else if .Home}}
+<form action="./" role="search">{{template "field" .Text}}</form>
+{{with .Home}}{{with .Look}}<section class="hero">{{template "cover" .Cover}}
+<div><h1>{{.Name}}</h1>{{with .About}}<p>{{.}}</p>{{end}}<a class="btn" href="{{.URL}}">Ver look</a><a class="all" href="./?aba=Looks">Todos os looks</a></div></section>{{end}}
+<section><div class="title"><h2>Categorias</h2></div>
+<div class="shelves">{{range .Shelves}}<a href="{{.URL}}">{{template "tile" .}}<b>{{.Name}}</b><small>{{.Pieces}} {{if eq .Pieces 1}}peça{{else}}peças{{end}}</small></a>{{end}}</div></section>
+<section><div class="title"><h2>Novidades</h2><a href="./?ver=novidades">Ver todas</a></div>
+<div class="rail">{{range .News}}{{template "card" .}}{{end}}</div></section>{{end}}
+{{else}}
+<div class="shop{{if .Groups}} beside{{end}}">
+<h1>{{.Heading}}</h1>
+{{with .Groups}}<nav class="groups" aria-label="Grupos"><a href="./?aba={{$.Tab}}"{{if not $.Group}} aria-current="true"{{end}}>{{$.Tab}}</a>{{range .}}<a href="{{.URL}}"{{if .Current}} aria-current="true"{{end}}>{{.Label}}</a>{{end}}</nav>{{end}}
+<div class="goods">
+<form action="./" role="search">
 {{with .Tab}}<input type="hidden" name="aba" value="{{.}}">{{end}}
 {{with .Group}}<input type="hidden" name="grupo" value="{{.}}">{{end}}
 {{with .View}}<input type="hidden" name="ver" value="{{.}}">{{end}}
-<input id="busca" type="search" name="busca" value="{{.Text}}" placeholder="Buscar peça, marca ou nº" aria-label="Buscar">
-<details{{if .Chosen}} class="active"{{end}}><summary>filtrar{{with .Chosen}} ({{len .}}){{end}}</summary>
-{{range $d := .Dimensions}}<fieldset><legend>{{$d.Label}}</legend><div class="chips">{{range $d.Options}}<label class="chip"><input type="checkbox" name="{{$d.Key}}" value="{{.Value}}"{{if .Checked}} checked{{end}}><span>{{.Value}}</span></label>{{end}}</div>{{with $d.More}}
-<details class="more"{{if $d.MoreOpen}} open{{end}}><summary>ver todas (+{{len .}})</summary><div class="chips">{{range .}}<label class="chip"><input type="checkbox" name="{{$d.Key}}" value="{{.Value}}"{{if .Checked}} checked{{end}}><span>{{.Value}}</span></label>{{end}}</div></details>{{end}}</fieldset>
-{{end}}<button class="btn main">Ver peças</button>
-</details>
-{{if .Chosen}}<p class="chosen">{{range .Chosen}}<a href="{{.URL}}" aria-label="Tirar o filtro {{.Label}}">{{.Label}} ×</a>{{end}}</p>{{end}}
-{{if or .Chosen .Text}}<p class="clear"><a href="{{.ClearURL}}">limpar tudo</a></p>{{end}}
+{{template "field" .Text}}
+<div class="pills">{{range $d := .Dimensions}}<details name="filtro"{{if .Chosen}} class="on"{{end}}><summary>{{.Label}}{{with .Chosen}} ({{.}}){{end}}</summary>
+<fieldset><legend>{{.Label}}</legend><div class="options">{{range .Options}}<label><input type="checkbox" name="{{$d.Key}}" value="{{.Value}}"{{if .Checked}} checked{{end}}>{{.Value}}</label>{{end}}</div><button class="btn">Ver peças</button></fieldset></details>{{end}}</div>
+{{if or .Chosen .Text}}<p class="chosen">{{range .Chosen}}<a href="{{.URL}}" aria-label="Tirar o filtro {{.Label}}">{{.Label}} ×</a>{{end}}<a class="clear" href="{{.ClearURL}}">Limpar tudo</a></p>{{end}}
 </form>
-{{$page := .}}{{range .Sections}}<section>
-<div class="title"><h2>{{.Name}}</h2><i></i>{{if $page.BackURL}}<a href="{{$page.BackURL}}">‹ voltar</a>{{else if not $page.Grid}}<a href="{{.URL}}">ver tudo ({{len .Cards}}) ›</a>{{end}}</div>
-<div class="{{if $page.Grid}}grid{{else}}rail{{end}}">{{range .Cards}}{{template "card" .}}{{end}}</div>
-</section>
-{{else}}<p class="empty">{{if and (eq $page.View "conferir") (not $page.Chosen) (not $page.Text)}}Nada para conferir neste closet.{{else if $page.Total}}Nenhuma peça com essa combinação.{{else}}Este closet ainda está vazio. Peça ao Claude para adicionar a primeira peça.{{end}}</p>{{end}}
-{{if .Total}}<p class="count">{{.Shown}} de {{.Total}} peças</p>{{end}}
+{{if .Cards}}<p class="count">{{.Shown}}{{if or .Chosen .Text}} de {{.Total}} peças{{else if eq .Shown 1}} peça{{else}} peças{{end}}</p>
+<div class="grid">{{range .Cards}}{{template "card" .}}{{end}}</div>
+{{else}}<p class="empty">{{if and (eq .View "conferir") (not .Chosen) (not .Text)}}Nada para conferir neste closet.{{else if .Total}}Nenhuma peça com essa combinação.{{else}}Este closet ainda está vazio. Peça ao Claude para adicionar a primeira peça.{{end}}</p>{{end}}
+</div></div>
 {{end}}</main>{{end}}

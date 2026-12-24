@@ -9,6 +9,22 @@
     addEventListener('pagehide', () => menu.close());
   }
 
+  // A page the browser kept from before may have the old theme.
+  addEventListener('pageshow', e => {
+    const theme = e.persisted && document.cookie.match(/(?:^|; )tema=(\w+)/);
+    if (theme && theme[1] !== document.documentElement.dataset.theme) location.reload();
+  });
+
+  const field = document.querySelector('#busca');
+  if (field) {
+    document.querySelector('.find').addEventListener('click', e => { e.preventDefault(); field.parentElement.classList.add('shown'); field.focus(); });
+    if (location.hash === '#busca') field.focus();
+  }
+  document.addEventListener('keydown', e => {
+    const open = e.key === 'Escape' && document.querySelector('.pills details[open]');
+    if (open) { open.open = false; open.querySelector('summary').focus(); }
+  });
+
   const back = document.querySelector('[data-back]');
   if (back && document.referrer.startsWith(location.origin + '/')) {
     back.addEventListener('click', e => { e.preventDefault(); history.back(); });

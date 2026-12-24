@@ -2,6 +2,7 @@ package web
 
 import (
 	"cmp"
+	"net/http"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -24,9 +25,12 @@ type (
 	}
 	menu struct {
 		Name, Initial, Family string
+		Closet, Home          string
 		Closets               []menuCloset
 		Sections              []link
 		News, ToCheck         *link
+		Themes                []theme
+		Theme, Page           string
 	}
 )
 
@@ -38,7 +42,7 @@ func newMenu(own, opened domain.Info, visible []domain.Summary, all []domain.Pie
 		return link{label, base + strings.TrimPrefix(url, "./"), url == here}
 	}
 
-	m := menu{Name: ownerOf(own), Family: own.Family}
+	m := menu{Name: ownerOf(own), Family: own.Family, Closet: opened.Name, Home: base}
 	first, _ := utf8.DecodeRuneInString(m.Name)
 	m.Initial = strings.ToUpper(string(first))
 
@@ -66,6 +70,11 @@ func newMenu(own, opened domain.Info, visible []domain.Summary, all []domain.Pie
 		l := entry(views[toCheck], pageURL("ver", toCheck))
 		m.ToCheck = &l
 	}
+	return m
+}
+
+func (m menu) at(r *http.Request) menu {
+	m.Themes, m.Theme, m.Page = themes, themeOf(r), r.URL.RequestURI()
 	return m
 }
 

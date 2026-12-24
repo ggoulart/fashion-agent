@@ -1,0 +1,12 @@
+{{define "content"}}{{template "menu" .Menu}}<main class="piece">
+<header class="top"><a href="../?aba=Looks" data-back>‹ voltar</a><b>Look</b></header>
+<div class="photos">{{template "cover" .Cover}}</div>
+<div class="text">
+<h1 class="name">{{.Title}}</h1>
+{{if or .Occasions .GoodTo}}<p class="facts">{{with .Occasions}}<span>{{.}}</span>{{end}}{{with .GoodTo}}<span>Bom {{.}}</span>{{end}}</p>{{end}}
+{{with .Used}}<p class="used">{{.}}</p>{{end}}
+{{with .Look.Note}}<p class="note">{{.}}</p>{{end}}
+<h2>Peças</h2><ul class="worn">{{range .Pieces}}<li><a href="../pecas/{{.ID}}">{{template "tile" .}}<span><b>{{.Name}}</b><small>Nº {{.ID}}</small></span></a></li>{{end}}</ul>
+{{if .Missing}}<p class="note">{{if eq .Missing 1}}Falta uma peça, que saiu do closet.{{else}}Faltam {{.Missing}} peças, que saíram do closet.{{end}} Peça ao Claude para trocar.</p>{{end}}
+</div>
+</main>{{end}}

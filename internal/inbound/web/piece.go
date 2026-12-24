@@ -21,7 +21,7 @@ type (
 		Price, Shop, Note string
 		Used              string
 		Warmth, Details   []detail
-		Looks             []link
+		Looks             []lookCard
 	}
 )
 
@@ -37,9 +37,7 @@ func newPiecePage(p domain.Piece, tshirtTemp int64) piecePage {
 		page.Shop = strings.TrimPrefix(u.Hostname(), "www.")
 		page.Note = p.LinkText
 	}
-	if p.PriceCents > 0 {
-		page.Price = fmt.Sprintf("€%d,%02d", p.PriceCents/100, p.PriceCents%100)
-	}
+	page.Price = priceText(p.PriceCents)
 	if p.Layer > 0 {
 		page.Warmth = append(page.Warmth, detail{"Posição", layers[p.Layer]})
 	}
@@ -60,4 +58,11 @@ func newPiecePage(p domain.Piece, tshirtTemp int64) piecePage {
 		page.Details = append(page.Details, detail{l, p.Details[l]})
 	}
 	return page
+}
+
+func priceText(cents int64) string {
+	if cents == 0 {
+		return ""
+	}
+	return fmt.Sprintf("%d,%02d €", cents/100, cents%100)
 }

@@ -14,7 +14,7 @@ const tiles = 4
 
 type (
 	lookCard struct {
-		ID          int64
+		URL         string
 		Name, About string
 		Cover       []card
 	}
@@ -28,7 +28,7 @@ type (
 	}
 )
 
-func (page *closetPage) showLooks(all []domain.Outfit, types catalog, occasion string) {
+func (page *closetPage) showLooks(all []domain.Outfit, occasion string) {
 	names := occasionsOf(all)
 	if !slices.Contains(names, occasion) {
 		occasion = ""
@@ -41,7 +41,7 @@ func (page *closetPage) showLooks(all []domain.Outfit, types catalog, occasion s
 	}
 	for _, o := range all {
 		if occasion == "" || slices.Contains(o.Occasions, occasion) {
-			page.LookCards = append(page.LookCards, lookCard{o.ID, o.Name, aboutLook(o), firstTiles(cards(o.Worn, types))})
+			page.LookCards = append(page.LookCards, newLookCard(o, ""))
 		}
 	}
 }
@@ -78,22 +78,31 @@ func missingText(n int) string {
 
 func firstTiles(all []card) []card { return all[:min(tiles, len(all))] }
 
-func newLookPage(o domain.Outfit, types catalog) lookPage {
-	pieces := cards(o.Worn, types)
-	for i, p := range pieces {
-		if p.Photo != "" {
-			pieces[i].Photo = "../" + p.Photo
-		}
-	}
+func newLookPage(o domain.Outfit) lookPage {
+	pieces := cardsFrom("../", o.Worn)
 	return lookPage{Title: o.Name, Look: o, Occasions: strings.Join(o.Occasions, ", "), GoodTo: goodTo(o), Used: usedText("Usado", o.Usage),
 		Cover: firstTiles(pieces), Pieces: pieces, Missing: len(o.Missing)}
 }
 
-func looksWith(all []domain.Outfit, piece int64) []link {
-	var out []link
+func looksWith(all []domain.Outfit, piece int64) []lookCard {
+	var out []lookCard
 	for _, o := range all {
 		if slices.Contains(o.Pieces, piece) {
-			out = append(out, link{Label: o.Name, URL: fmt.Sprintf("../looks/%d", o.ID)})
+			out = append(out, newLookCard(o, "../"))
+		}
+	}
+	return out
+}
+
+func newLookCard(o domain.Outfit, root string) lookCard {
+	return lookCard{fmt.Sprintf("%slooks/%d", root, o.ID), o.Name, aboutLook(o), firstTiles(cardsFrom(root, o.Worn))}
+}
+
+func cardsFrom(root string, ps []domain.Piece) []card {
+	out := cards(ps)
+	for i, c := range out {
+		if c.Photo != "" {
+			out[i].Photo = root + c.Photo
 		}
 	}
 	return out

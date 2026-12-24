@@ -12,9 +12,7 @@ import (
 )
 
 const (
-	looks   = "Looks"
-	clothes = "Roupas"
-	few     = 8
+	looks = "Looks"
 )
 
 type catalog map[string]domain.Group
@@ -42,7 +40,7 @@ var dimensions = []struct {
 	key, label string
 	values     func(domain.Piece) []string
 }{
-	{"tipo", "Tipo", func(p domain.Piece) []string { return nonEmpty(p.Type) }},
+	{"tipo", "Categoria", func(p domain.Piece) []string { return nonEmpty(p.Type) }},
 	{"cor", "Cor", func(p domain.Piece) []string { return p.Colors }},
 	{"temp", "Temperatura", func(p domain.Piece) []string { return p.Weathers }},
 	{"ocasiao", "Ocasião", func(p domain.Piece) []string { return p.Occasions }},
@@ -59,36 +57,34 @@ type (
 		Checked bool
 	}
 	dimension struct {
-		Key, Label    string
-		Options, More []option
-		MoreOpen      bool
+		Key, Label string
+		Options    []option
+		Chosen     int
 	}
 	card struct {
 		ID          int64
 		Name, Photo string
-		Whole       bool
+		Brand       string
+		Price       string
 		Doubt       string
 	}
-	section struct {
-		Name, URL string
-		Cards     []card
-	}
 	closetPage struct {
-		Menu              menu
-		Title             string
-		Tabs              []link
-		Tab, Group, Text  string
-		View              string
-		Dimensions        []dimension
-		Chosen            []link
-		ClearURL, BackURL string
-		Looks             bool
-		LookFilters       []link
-		LookCards         []lookCard
-		Sections          []section
-		Grid              bool
-		Shown, Total      int
-		Here              string
+		Menu             menu
+		Title            string
+		Tabs, Groups     []link
+		Heading          string
+		Tab, Group, Text string
+		View             string
+		Dimensions       []dimension
+		Chosen           []link
+		ClearURL         string
+		Looks            bool
+		LookFilters      []link
+		LookCards        []lookCard
+		Cards            []card
+		Home             *homePage
+		Shown, Total     int
+		Here             string
 	}
 )
 
@@ -105,14 +101,12 @@ func newClosetPage(name string, all []domain.Piece, groups []domain.Group, q url
 	}
 
 	base := keep(all, func(p domain.Piece) bool { return page.Tab == "" || types.group(p).Tab == page.Tab })
-	if page.View != "" {
-		page.BackURL = pageURL()
-	}
+	page.setGroups(base, groups, types, q.Get("grupo"))
 	if page.View == toCheck {
 		base = keep(base, inDoubt)
 	}
 	if g := q.Get("grupo"); page.View == "" && slices.ContainsFunc(base, func(p domain.Piece) bool { return types.group(p).Name == g }) {
-		page.Group, page.BackURL = g, pageURL("aba", page.Tab)
+		page.Group = g
 		base = keep(base, func(p domain.Piece) bool { return types.group(p).Name == g })
 	}
 
@@ -130,7 +124,7 @@ func newClosetPage(name string, all []domain.Piece, groups []domain.Group, q url
 			}
 		}
 		if len(options) > 1 || len(chosen) > 0 {
-			page.Dimensions = append(page.Dimensions, newDimension(d.key, d.label, options))
+			page.Dimensions = append(page.Dimensions, dimension{d.key, d.label, options, len(chosen)})
 		}
 		if len(chosen) > 0 {
 			found = keep(found, func(p domain.Piece) bool {
@@ -140,32 +134,31 @@ func newClosetPage(name string, all []domain.Piece, groups []domain.Group, q url
 	}
 	page.ClearURL = pageURL("aba", page.Tab, "grupo", page.Group, "ver", page.View)
 
+	if len(all) > 0 && page.Tab == "" && page.View == "" && page.Group == "" && page.Text == "" && len(page.Chosen) == 0 {
+		page.Home = newHomePage(all, groups, types)
+		return page
+	}
+
+	place := func(p domain.Piece) int {
+		if page.Tab == "" {
+			return 0
+		}
+		return slices.IndexFunc(groups, func(g domain.Group) bool { return g.Name == types.group(p).Name })
+	}
 	slices.SortStableFunc(found, func(a, b domain.Piece) int {
 		if page.View == news {
 			return cmp.Compare(b.ID, a.ID)
 		}
-		return cmp.Or(btoi(b.Official)-btoi(a.Official), cmp.Compare(a.ID, b.ID))
+		return cmp.Or(place(a)-place(b), btoi(b.Official)-btoi(a.Official), cmp.Compare(a.ID, b.ID))
 	})
 	page.Shown = len(found)
-
-	if page.View != "" || page.Group != "" || page.Text != "" || len(page.Chosen) > 0 {
-		page.Grid = true
-		if len(found) > 0 {
-			page.Sections = []section{{Name: cmp.Or(page.Group, views[page.View], "Resultado"), Cards: cards(found, types)}}
-			if page.View == toCheck {
-				for i, p := range found {
-					page.Sections[0].Cards[i].Doubt = p.Doubt
-				}
-			}
-		}
-		return page
-	}
-	for _, g := range append(slices.Clone(groups), types.group(domain.Piece{})) {
-		if in := keep(found, func(p domain.Piece) bool { return types.group(p).Name == g.Name }); len(in) > 0 {
-			page.Sections = append(page.Sections, section{g.Name, pageURL("aba", page.Tab, "grupo", g.Name), cards(in, types)})
+	page.Heading = cmp.Or(page.Group, views[page.View], page.Tab, "Resultado")
+	page.Cards = cards(found)
+	if page.View == toCheck {
+		for i, p := range found {
+			page.Cards[i].Doubt = p.Doubt
 		}
 	}
-	page.Grid = len(page.Sections) == 1
 	return page
 }
 
@@ -192,6 +185,17 @@ func (page *closetPage) setTabs(tabs []string, asked string) {
 	page.Tabs[0].Current = page.Tab == "" && page.View == ""
 }
 
+func (page *closetPage) setGroups(base []domain.Piece, groups []domain.Group, types catalog, asked string) {
+	if page.Tab == "" {
+		return
+	}
+	for _, g := range groups {
+		if g.Tab == page.Tab && slices.ContainsFunc(base, func(p domain.Piece) bool { return types.group(p).Name == g.Name }) {
+			page.Groups = append(page.Groups, link{g.Name, pageURL("aba", page.Tab, "grupo", g.Name), g.Name == asked})
+		}
+	}
+}
+
 func optionsOf(ps []domain.Piece, values func(domain.Piece) []string, asked []string) []option {
 	uses := map[string]int{}
 	for _, p := range ps {
@@ -209,23 +213,14 @@ func optionsOf(ps []domain.Piece, values func(domain.Piece) []string, asked []st
 	return out
 }
 
-func newDimension(key, label string, options []option) dimension {
-	d := dimension{Key: key, Label: label, Options: options}
-	if len(options) > few+2 {
-		d.Options, d.More = options[:few], options[few:]
-		d.MoreOpen = slices.ContainsFunc(d.More, func(o option) bool { return o.Checked })
-	}
-	return d
-}
-
 func keep(ps []domain.Piece, wanted func(domain.Piece) bool) []domain.Piece {
 	return slices.DeleteFunc(slices.Clone(ps), func(p domain.Piece) bool { return !wanted(p) })
 }
 
-func cards(ps []domain.Piece, types catalog) []card {
+func cards(ps []domain.Piece) []card {
 	var out []card
 	for _, p := range ps {
-		c := card{ID: p.ID, Name: p.Name, Whole: types.group(p).Tab != clothes}
+		c := card{ID: p.ID, Name: p.Name, Brand: p.Brand, Price: priceText(p.PriceCents)}
 		if len(p.Photos) > 0 {
 			c.Photo = photoURL(p.Photos[0])
 		}

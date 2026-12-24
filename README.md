@@ -24,6 +24,7 @@ interfaces de `usecase/ports.go`. `domain` e `usecase` não conhecem o que está
 | `internal/inbound/access` | confere o login do Cloudflare Access |
 | `internal/inbound/mcp` | ações do agente e caixa de foto |
 | `internal/inbound/web` | site: rotas, páginas (`templates`) e CSS, fonte e JS (`static`) |
+| `internal/inbound/web/classic` | o primeiro visual do site, inteiro, para quem escolhe o tema Rosé |
 | `internal/outbound/sqlite` | banco de dados |
 | `internal/outbound/photos` | arquivos de foto |
 

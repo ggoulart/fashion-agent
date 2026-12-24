@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"regexp"
 	"slices"
 	"strings"
@@ -123,6 +124,13 @@ func get(t *testing.T, url string) (int, string, *httptest.ResponseRecorder) {
 
 func open(t *testing.T, email, url string) (int, string, *httptest.ResponseRecorder) {
 	t.Helper()
+	w := httptest.NewRecorder()
+	handler(t, email).ServeHTTP(w, httptest.NewRequest("GET", url, nil))
+	return w.Code, w.Body.String(), w
+}
+
+func handler(t *testing.T, email string) http.Handler {
+	t.Helper()
 	who := func(*http.Request) (string, error) {
 		if email == "" {
 			return "", errors.New("no login")
@@ -140,20 +148,18 @@ func open(t *testing.T, email, url string) (int, string, *httptest.ResponseRecor
 	if err != nil {
 		t.Fatal(err)
 	}
-	w := httptest.NewRecorder()
-	h.ServeHTTP(w, httptest.NewRequest("GET", url, nil))
-	return w.Code, w.Body.String(), w
+	return h
 }
 
 var cardLink = regexp.MustCompile(`href="pecas/(\d+)"`)
 
 func TestClosetFilters(t *testing.T) {
 	for url, want := range map[string]string{
-		"/":                                 "2 1 3 14",
+		"/":                                 "14 3 2 1",
 		"/?aba=roupas":                      "2 1",
 		"/?aba=calcados":                    "3",
 		"/?aba=Cal%C3%A7ados":               "3",
-		"/?aba=acessorios":                  "2 1 3 14",
+		"/?aba=acessorios":                  "14 3 2 1",
 		"/?grupo=Outros":                    "14",
 		"/?aba=looks":                       "",
 		"/?grupo=Blusas":                    "2 1",
@@ -169,7 +175,7 @@ func TestClosetFilters(t *testing.T) {
 		"/?ver=novidades&cor=Preto":         "2 1",
 		"/?ver=conferir":                    "14",
 		"/?ver=conferir&busca=regata":       "",
-		"/?ver=outra":                       "2 1 3 14",
+		"/?ver=outra":                       "14 3 2 1",
 	} {
 		code, body, _ := get(t, url)
 		var got []string
@@ -234,36 +240,56 @@ func TestTabsNeedPieces(t *testing.T) {
 	}
 }
 
-func TestOnlyClothesFillTheFrame(t *testing.T) {
-	_, page, _ := get(t, "/")
-	if !strings.Contains(page, `class="card whole" href="pecas/3"`) || !strings.Contains(page, `class="card" href="pecas/2"`) {
-		t.Error("wrong frames")
+func TestATabFollowsTheOrderOfItsGroups(t *testing.T) {
+	groups := []domain.Group{{Name: "Casacos", Tab: "Roupas", Types: []string{"Casaco"}}, {Name: "Blusas", Tab: "Roupas", Types: []string{"Blusa"}}}
+	all := []domain.Piece{{ID: 1, Type: "Blusa"}, {ID: 2, Type: "Casaco"}, {ID: 3, Type: "Casaco"}}
+	page := newClosetPage("A", all, groups, url.Values{"aba": {"Roupas"}})
+	var got []int64
+	for _, c := range page.Cards {
+		got = append(got, c.ID)
+	}
+	if page.Heading != "Roupas" || !slices.Equal(got, []int64{2, 3, 1}) {
+		t.Errorf("%s shows %v", page.Heading, got)
+	}
+	page = newClosetPage("A", all, groups, url.Values{"aba": {"Roupas"}, "grupo": {"Blusas"}})
+	if page.Heading != "Blusas" || len(page.Groups) != 2 || page.Groups[0].Current || !page.Groups[1].Current {
+		t.Errorf("groups beside the tab = %q %+v", page.Heading, page.Groups)
 	}
 }
 
-func TestLongFiltersFold(t *testing.T) {
-	var ps []domain.Piece
-	for _, brand := range strings.Split("a b c d e f g h i j z z", " ") {
-		ps = append(ps, domain.Piece{Brand: brand})
+func TestFirstPage(t *testing.T) {
+	groups := []domain.Group{{Name: "Casacos", Tab: "Roupas", Types: []string{"Casaco"}}, {Name: "Blusas", Tab: "Roupas", Types: []string{"Blusa"}}, {Name: "Bolsas", Tab: "Acessórios", Types: []string{"Bolsa"}}}
+	all := []domain.Piece{{ID: 1, Type: "Casaco", Photos: []string{"shop"}, Official: true}, {ID: 2, Type: "Casaco", Photos: []string{"home"}}, {ID: 3, Type: "Casaco"}, {ID: 4, Type: "Blusa"}}
+	home := newClosetPage("A", all, groups, nil).Home
+	if want := []shelf{{"Casacos", "./?aba=Roupas&grupo=Casacos", "fotos/shop.jpg", 3}, {"Blusas", "./?aba=Roupas&grupo=Blusas", "", 1}}; !slices.Equal(home.Shelves, want) {
+		t.Errorf("shelves = %+v", home.Shelves)
 	}
-	brands := func(asked ...string) dimension {
-		return newDimension("marca", "Marca", optionsOf(ps, func(p domain.Piece) []string { return []string{p.Brand} }, asked))
+	if len(home.News) != 4 || home.News[0].ID != 4 {
+		t.Errorf("news = %+v", home.News)
 	}
-	if d := brands("a"); d.Options[0].Value != "z" || len(d.Options) != 8 || len(d.More) != 3 || d.MoreOpen {
-		t.Errorf("got %+v", d)
+	home.showLook([]domain.Outfit{{Look: domain.Look{ID: 3}, Missing: []int64{9}}, {Look: domain.Look{ID: 1}}, {Look: domain.Look{ID: 2}}})
+	if home.Look == nil || home.Look.URL != "looks/2" {
+		t.Errorf("look = %+v", home.Look)
 	}
-	if d := brands("j"); !d.MoreOpen {
-		t.Error("a chosen brand is hidden")
+	for _, q := range []url.Values{{"busca": {"x"}}, {"grupo": {"Blusas"}}, {"aba": {"Roupas"}}, {"ver": {news}}} {
+		if newClosetPage("A", all, groups, q).Home != nil {
+			t.Errorf("%v shows the first page", q)
+		}
 	}
-	ps = ps[1:]
-	if d := brands(); len(d.Options) != 10 || d.More != nil {
-		t.Errorf("a short list was folded: %+v", d)
+	if newClosetPage("A", nil, groups, nil).Home != nil {
+		t.Error("an empty closet shows the first page")
+	}
+}
+
+func TestFilterTellsHowManyAreChosen(t *testing.T) {
+	if _, page, _ := get(t, "/?cor=Preto&cor=Cinza"); !strings.Contains(page, "<summary>Cor (2)</summary>") || !strings.Contains(page, "<summary>Categoria</summary>") {
+		t.Error("wrong count on the filters")
 	}
 }
 
 func TestPiecePage(t *testing.T) {
 	_, body, _ := get(t, "/pecas/2")
-	for _, want := range []string{"<b>€31,05</b>", "Tricô Loja", "<span>loja.example</span>", `href="https://www.loja.example/x?a=1&amp;b=2"`, "../fotos/" + photoID + ".jpg"} {
+	for _, want := range []string{"31,05 €", "Tricô Loja", "em loja.example", `href="https://www.loja.example/x?a=1&amp;b=2"`, "../fotos/" + photoID + ".jpg"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("page has no %s", want)
 		}
@@ -402,5 +428,82 @@ func TestMenuIsOnEveryClosetPage(t *testing.T) {
 	}
 	if _, page, _ := get(t, "/"); strings.Contains(page, "<em>") {
 		t.Error("the doubt is shown outside its list")
+	}
+}
+
+func TestTheme(t *testing.T) {
+	h := handler(t, "um@x.y")
+	choose := func(id, back string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest("POST", "/tema", strings.NewReader(url.Values{"tema": {id}, "voltar": {back}}.Encode()))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		return w
+	}
+	w := choose("escuro", "/um/?aba=Looks")
+	if w.Code != 303 || w.Header().Get("Location") != "/um/?aba=Looks" || len(w.Result().Cookies()) != 1 {
+		t.Fatalf("%d %v", w.Code, w.Header())
+	}
+	r := httptest.NewRequest("GET", "/um/?aba=Looks", nil)
+	r.AddCookie(w.Result().Cookies()[0])
+	w = httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	for _, want := range []string{`data-theme="escuro"`, `value="escuro" aria-current="true"`, `name="voltar" value="/um/?aba=Looks"`} {
+		if !strings.Contains(w.Body.String(), want) {
+			t.Errorf("no %s", want)
+		}
+	}
+	for _, away := range []string{"https://x.y/", "//x.y/", "/\\x.y", "javascript:alert(1)", "um/", ""} {
+		if to := choose("claro", away).Header().Get("Location"); to != "/" && to != "/%5Cx.y" {
+			t.Errorf("%q leads to %q", away, to)
+		}
+	}
+	if w := choose("<b>", "/"); w.Code != 404 || len(w.Result().Cookies()) != 0 {
+		t.Errorf("unknown theme = %d", w.Code)
+	}
+	r = httptest.NewRequest("GET", "/um/", nil)
+	r.AddCookie(&http.Cookie{Name: "tema", Value: "outro"})
+	w = httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	if !strings.Contains(w.Body.String(), `data-theme="claro"`) {
+		t.Error("an unknown theme is not replaced")
+	}
+}
+
+func TestEveryThemeHasItsStyle(t *testing.T) {
+	css, err := files.ReadFile("static/style.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, theme := range themes {
+		if i > 0 && theme.ID != old && !strings.Contains(string(css), "[data-theme="+theme.ID+"]{") || !strings.Contains(string(css), "."+theme.ID+"{") {
+			t.Errorf("%s has no style", theme.ID)
+		}
+	}
+}
+
+func TestTheOldLook(t *testing.T) {
+	h := handler(t, "um@x.y")
+	get := func(address, theme string) (int, string) {
+		r := httptest.NewRequest("GET", address, nil)
+		r.AddCookie(&http.Cookie{Name: "tema", Value: theme})
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		return w.Code, w.Body.String()
+	}
+	for _, address := range []string{"/um/", "/um/?aba=Looks", "/um/pecas/1", "/?lista"} {
+		code, body := get(address, "rose")
+		if code != 200 || !strings.Contains(body, `data-theme="rose"`) || !strings.Contains(body, "/static/rose/style.css?v=") {
+			t.Errorf("%s = %d without the old look", address, code)
+		}
+		if _, body := get(address, "claro"); strings.Contains(body, "/static/rose/") {
+			t.Errorf("%s brings the old look to who did not choose it", address)
+		}
+	}
+	if _, body := get("/um/pecas/1", "rose"); !strings.Contains(body, `value="claro"`) || !strings.Contains(body, `name="voltar" value="/um/pecas/1"`) {
+		t.Error("the old look has no way back")
+	}
+	if code, _ := get("/static/rose/cardo-latin-400-normal.woff2", "claro"); code != 200 {
+		t.Errorf("font of the old look = %d", code)
 	}
 }

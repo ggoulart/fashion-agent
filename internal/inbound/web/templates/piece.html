@@ -1,20 +1,19 @@
-{{define "content"}}{{template "menu" .Menu}}<main class="piece">
-<header class="top"><a href="../" data-back>‹ voltar</a><b>Detalhes</b></header>
-<div class="photos">
-<div class="frame"><div class="track" tabindex="0" role="group" aria-label="Fotos">{{range .Photos}}<img src="{{.}}" alt="{{$.Piece.Name}}">{{else}}<span class="blank">sem foto</span>{{end}}</div></div>
-{{if gt (len .Photos) 1}}<div class="thumbs">{{range .Photos}}<button type="button" class="frame"><img src="{{.}}" alt=""></button>{{end}}</div>{{end}}
+{{define "facts"}}<dl>{{range .}}<div><dt>{{.Label}}</dt><dd>{{.Value}}</dd></div>{{end}}</dl>{{end}}
+{{define "content"}}{{template "bar" .Menu}}<main class="piece">
+<div class="photos"><a class="back" href="../" data-back aria-label="Voltar">{{template "arrow"}}</a>
+<div class="track" tabindex="0" role="group" aria-label="Fotos">{{range .Photos}}<span class="tile"><img src="{{.}}" alt="{{$.Piece.Name}}"></span>{{else}}<span class="tile"><i>sem foto</i></span>{{end}}</div>
+{{if gt (len .Photos) 1}}<div class="thumbs">{{range .Photos}}<button type="button" class="tile"><img src="{{.}}" alt=""></button>{{end}}</div>{{end}}
 </div>
 <div class="text">
-<h1 class="name">{{.Piece.Name}}</h1><p class="number">Nº {{.Piece.ID}}</p>
+{{with .Piece.Brand}}<p class="brand"><a href="../?marca={{.}}">{{.}}</a></p>{{end}}
+<h1>{{.Piece.Name}}</h1>
+{{with .Price}}<p class="price">{{.}}</p>{{end}}<p class="about">Nº {{.Piece.ID}}</p>
 {{with .Used}}<p class="used">{{.}}</p>{{end}}
-{{if .Tags}}<h2>Categorias</h2><ul class="chips">{{range .Tags}}<li class="tag">{{.}}</li>{{end}}</ul>{{end}}
 {{with .Piece.Doubt}}<p class="note">A confirmar: {{.}}</p>{{end}}
-{{if or .Shop .Price}}<h2>{{if .Shop}}Na loja{{else}}Preço{{end}}</h2>
-<div class="price">{{with .Price}}<b>{{.}}</b>{{end}}<span>{{.Shop}}</span></div>
-{{with .Note}}<p class="note">{{.}}</p>{{end}}
-{{if .Shop}}<a class="btn main" href="{{.Piece.Link}}" target="_blank" rel="noopener noreferrer">Ver na loja ↗</a>{{end}}{{end}}
-{{with .Looks}}<h2>Nos looks</h2><ul class="chips">{{range .}}<li><a class="tag" href="{{.URL}}">{{.Label}}</a></li>{{end}}</ul>{{end}}
-{{if .Warmth}}<h2>Quanto esquenta</h2><dl>{{range .Warmth}}<div><dt>{{.Label}}</dt><dd>{{.Value}}</dd></div>{{end}}</dl>{{end}}
-{{if .Details}}<h2>Detalhes da peça</h2><dl>{{range .Details}}<div><dt>{{.Label}}</dt><dd>{{.Value}}</dd></div>{{end}}</dl>{{end}}
+{{if .Shop}}<a class="btn" href="{{.Piece.Link}}" target="_blank" rel="noopener noreferrer">Ver na loja</a><p class="about shop">{{with .Note}}{{.}}, em {{end}}{{.Shop}}</p>{{end}}
+{{if .Tags}}<details open><summary>Categorias</summary><ul class="tags">{{range .Tags}}<li>{{.}}</li>{{end}}</ul></details>{{end}}
+{{with .Warmth}}<details><summary>Quanto esquenta</summary>{{template "facts" .}}</details>{{end}}
+{{with .Details}}<details><summary>Detalhes da peça</summary>{{template "facts" .}}</details>{{end}}
 </div>
+{{with .Looks}}<section class="with"><h2>Looks com esta peça</h2><div class="looks">{{range .}}{{template "look" .}}{{end}}</div></section>{{end}}
 </main>{{end}}

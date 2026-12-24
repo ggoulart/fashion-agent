@@ -1,2 +1,3 @@
-{{define "tile"}}<span class="tile{{if .Whole}} whole{{end}}">{{if .Photo}}<img src="{{.Photo}}" alt="" loading="lazy">{{end}}</span>{{end}}
-{{define "cover"}}<span class="frame"><span class="cover of{{len .}}">{{range .}}{{template "tile" .}}{{end}}</span></span>{{end}}
+{{define "tile"}}<span class="tile">{{if .Photo}}<img src="{{.Photo}}" alt="" loading="lazy">{{else}}<i>sem foto</i>{{end}}</span>{{end}}
+{{define "cover"}}<span class="cover of{{len .}}">{{range .}}{{template "tile" .}}{{end}}</span>{{end}}
+{{define "look"}}<a class="look" href="{{.URL}}">{{template "cover" .Cover}}<b>{{.Name}}</b>{{with .About}}<small>{{.}}</small>{{end}}</a>{{end}}
