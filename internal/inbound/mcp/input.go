@@ -2,93 +2,37 @@ package mcp
 
 import (
 	"cmp"
-	"fmt"
-	"maps"
-	"slices"
 	"strings"
-	"unicode"
-	"unicode/utf8"
 
 	"github.com/ggoulart/fashion-agent/internal/domain"
+	"github.com/ggoulart/fashion-agent/internal/inbound/clean"
 )
 
 const (
-	maxText        = 200
 	defaultChanges = 20
 	maxChanges     = 100
 )
 
-var errTextTooLong = domain.UserError(fmt.Sprintf("texto longo demais: o limite é %d caracteres por campo", maxText))
-
 func (in addInput) piece() (domain.Piece, error) {
-	var c cleaner
+	var c clean.Fields
 	return domain.Piece{
-		Name: c.text(in.Name), Type: c.text(in.Type), Brand: c.text(in.Brand), Doubt: c.text(in.Doubt),
-		Colors: c.names(in.Colors), Weathers: c.names(in.Weathers), Occasions: c.names(in.Occasions),
-		Link: strings.TrimSpace(in.Link), LinkText: c.text(in.LinkText), PriceCents: in.PriceCents, Layer: in.Layer, Warmth: in.Warmth,
-		Details: c.details(in.Details), Official: in.Official, Photos: in.Photos,
-	}, c.err
+		Name: c.Text(in.Name), Type: c.Text(in.Type), Brand: c.Text(in.Brand), Doubt: c.Text(in.Doubt),
+		Colors: c.Names(in.Colors), Weathers: c.Names(in.Weathers), Occasions: c.Names(in.Occasions),
+		Link: strings.TrimSpace(in.Link), LinkText: c.Text(in.LinkText), PriceCents: in.PriceCents, Layer: in.Layer, Warmth: in.Warmth,
+		Details: c.Details(in.Details), Official: in.Official, Photos: in.Photos,
+	}, c.Err
 }
 
 func (in editInput) edit() (domain.Edit, error) {
-	var c cleaner
+	var c clean.Fields
 	return domain.Edit{
-		Name: ifSent(in.Name, c.text), Type: ifSent(in.Type, c.text), Brand: ifSent(in.Brand, c.text), Doubt: ifSent(in.Doubt, c.text),
-		Colors: c.names(in.Colors), Weathers: c.names(in.Weathers), Occasions: c.names(in.Occasions),
-		Link: ifSent(in.Link, strings.TrimSpace), LinkText: ifSent(in.LinkText, c.text), PriceCents: in.PriceCents, Layer: in.Layer, Warmth: in.Warmth,
-		Details: c.details(in.Details), Official: in.Official, AddPhotos: in.AddPhotos, RemovePhotos: in.RemovePhotos,
-	}, c.err
+		Name: clean.IfSent(in.Name, c.Text), Type: clean.IfSent(in.Type, c.Text), Brand: clean.IfSent(in.Brand, c.Text), Doubt: clean.IfSent(in.Doubt, c.Text),
+		Colors: c.Names(in.Colors), Weathers: c.Names(in.Weathers), Occasions: c.Names(in.Occasions),
+		Link: clean.IfSent(in.Link, strings.TrimSpace), LinkText: clean.IfSent(in.LinkText, c.Text), PriceCents: in.PriceCents, Layer: in.Layer, Warmth: in.Warmth,
+		Details: c.Details(in.Details), Official: in.Official, AddPhotos: in.AddPhotos, RemovePhotos: in.RemovePhotos,
+	}, c.Err
 }
 
 func (in historyInput) limit() int {
 	return min(cmp.Or(max(in.Limit, 0), defaultChanges), maxChanges)
-}
-
-type cleaner struct{ err error }
-
-func (c *cleaner) text(s string) string {
-	s = strings.Join(strings.Fields(strings.ToValidUTF8(s, "")), " ")
-	if utf8.RuneCountInString(s) > maxText {
-		c.err = errTextTooLong
-	}
-	return s
-}
-
-func (c *cleaner) names(sent []string) []string {
-	if sent == nil {
-		return nil
-	}
-	out := []string{}
-	for _, name := range sent {
-		if name = c.text(name); name != "" {
-			out = append(out, name)
-		}
-	}
-	return out
-}
-
-func (c *cleaner) details(sent map[string]string) map[string]string {
-	out := map[string]string{}
-	for _, label := range slices.Sorted(maps.Keys(sent)) {
-		if clean := capitalize(c.text(label)); clean != "" {
-			out[clean] = c.text(sent[label])
-		}
-	}
-	return out
-}
-
-func ifSent(s *string, clean func(string) string) *string {
-	if s == nil {
-		return nil
-	}
-	out := clean(*s)
-	return &out
-}
-
-func capitalize(s string) string {
-	first, size := utf8.DecodeRuneInString(s)
-	if size == 0 {
-		return s
-	}
-	return string(unicode.ToUpper(first)) + s[size:]
 }

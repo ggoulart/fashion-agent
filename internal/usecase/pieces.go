@@ -3,6 +3,7 @@ package usecase
 import (
 	"context"
 	"reflect"
+	"slices"
 
 	"github.com/ggoulart/fashion-agent/internal/domain"
 )
@@ -35,7 +36,7 @@ func (c *Closet) Add(ctx context.Context, who string, p domain.Piece) (domain.Ch
 }
 
 func (c *Closet) Edit(ctx context.Context, who string, id int64, e domain.Edit) (domain.Change, error) {
-	if err := c.photosExist(e.AddPhotos); err != nil {
+	if err := c.photosExist(slices.Concat(e.Photos, e.AddPhotos)); err != nil {
 		return domain.Change{}, err
 	}
 	known, err := c.categories.CategoryNames(ctx)

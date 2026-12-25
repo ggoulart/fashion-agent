@@ -1,6 +1,7 @@
 {{define "facts"}}<dl>{{range .}}<div><dt>{{.Label}}</dt><dd>{{.Value}}</dd></div>{{end}}</dl>{{end}}
 {{define "content"}}{{template "bar" .Menu}}<main class="piece">
 <div class="photos"><a class="back" href="../" data-back aria-label="Voltar">{{template "arrow"}}</a>
+{{if .Menu.Own}}<a class="e-edit" href="{{.Piece.ID}}/editar"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4.5L16.5 4.500l3 3L8 19zM14 7l3 3"/></svg>Editar</a>{{end}}
 <div class="track" tabindex="0" role="group" aria-label="Fotos">{{range .Photos}}<span class="tile"><img src="{{.}}" alt="{{$.Piece.Name}}"></span>{{else}}<span class="tile"><i>sem foto</i></span>{{end}}</div>
 {{if gt (len .Photos) 1}}<div class="thumbs">{{range .Photos}}<button type="button" class="tile"><img src="{{.}}" alt=""></button>{{end}}</div>{{end}}
 </div>

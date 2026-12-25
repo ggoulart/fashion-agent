@@ -26,6 +26,7 @@ type (
 	menu struct {
 		Name, Initial, Family string
 		Closet, Home          string
+		Own                   bool
 		Closets               []menuCloset
 		Sections              []link
 		News, ToCheck         *link
@@ -42,7 +43,7 @@ func newMenu(own, opened domain.Info, visible []domain.Summary, all []domain.Pie
 		return link{label, base + strings.TrimPrefix(url, "./"), url == here}
 	}
 
-	m := menu{Name: ownerOf(own), Family: own.Family, Closet: opened.Name, Home: base}
+	m := menu{Name: ownerOf(own), Family: own.Family, Closet: opened.Name, Home: base, Own: own.ID == opened.ID}
 	first, _ := utf8.DecodeRuneInString(m.Name)
 	m.Initial = strings.ToUpper(string(first))
 

@@ -16,6 +16,7 @@ import (
 	"strconv"
 
 	"github.com/ggoulart/fashion-agent/internal/domain"
+	"github.com/ggoulart/fashion-agent/internal/inbound/web/edit"
 	"github.com/ggoulart/fashion-agent/internal/usecase"
 )
 
@@ -51,8 +52,8 @@ func NewHandler(closets *usecase.Closets, who Who, log *slog.Logger, themes []Th
 		sum := sha256.Sum256(b)
 		return Static + name + "?v=" + hex.EncodeToString(sum[:6]), err
 	}
-	for _, page := range []string{"closets", "closet", "piece", "look", "error"} {
-		t, err := template.New("").Funcs(template.FuncMap{"asset": asset}).ParseFS(files, "templates/layout.html", "templates/menu.html", "templates/cover.html", "templates/"+page+".html")
+	for _, page := range []string{"closets", "closet", "piece", "look", "form", "error"} {
+		t, err := template.New("").Funcs(template.FuncMap{"asset": asset, "shared": edit.Asset}).ParseFS(files, "templates/layout.html", "templates/menu.html", "templates/cover.html", "templates/"+page+".html")
 		if err != nil {
 			return nil, err
 		}
@@ -65,6 +66,8 @@ func NewHandler(closets *usecase.Closets, who Who, log *slog.Logger, themes []Th
 	pages.HandleFunc("GET /{$}", s.loggedIn(s.showClosets))
 	pages.HandleFunc("GET /{closet}/{$}", s.in(s.showCloset))
 	pages.HandleFunc("GET /{closet}/pecas/{id}", s.in(s.showPiece))
+	pages.HandleFunc("GET /{closet}/pecas/nova", s.in(s.showForm))
+	pages.HandleFunc("GET /{closet}/pecas/{id}/editar", s.in(s.showForm))
 	pages.HandleFunc("GET /{closet}/looks/{id}", s.in(s.showLook))
 	pages.HandleFunc("GET /{closet}/fotos/{file}", s.in(s.showPhoto))
 	pages.HandleFunc("GET /", s.loggedIn(func(w http.ResponseWriter, _ *http.Request, _ string) { s.notFound(w) }))
@@ -213,6 +216,50 @@ func (s *site) showPiece(w http.ResponseWriter, r *http.Request, c visit) {
 		}
 	}
 	s.notFound(w)
+}
+
+type formPage struct {
+	Menu  menu
+	Title string
+	Form  edit.Form
+}
+
+func (s *site) showForm(w http.ResponseWriter, r *http.Request, c visit) {
+	var id int64
+	page := formPage{Title: "Nova peça"}
+	if sent := r.PathValue("id"); sent != "" {
+		var err error
+		if id, err = strconv.ParseInt(sent, 10, 64); err != nil || id < 1 {
+			s.notFound(w)
+			return
+		}
+		page.Title = "Editar peça"
+	}
+	if c.own.ID != c.ID {
+		s.notFound(w)
+		return
+	}
+	form, err := edit.Open(r.Context(), c.Closet, id)
+	if errors.Is(err, domain.ErrPieceNotFound) {
+		s.notFound(w)
+		return
+	} else if err != nil {
+		s.fail(w, err)
+		return
+	}
+	page.Form = form
+	all, err := c.Search(r.Context(), domain.Filter{})
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	groups, err := c.Groups(r.Context())
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	page.Menu = newMenu(c.own, c.Info, c.visible, all, groups, "").at(r, s.themes)
+	s.render(w, http.StatusOK, "form", page)
 }
 
 func (s *site) showLook(w http.ResponseWriter, r *http.Request, c visit) {

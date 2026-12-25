@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+
+	"github.com/ggoulart/fashion-agent/internal/inbound/clean"
 )
 
 func TestAddInputIsCleaned(t *testing.T) {
@@ -38,15 +40,15 @@ func TestEditInputTellsClearedFromNotSent(t *testing.T) {
 }
 
 func TestLongTextIsRefused(t *testing.T) {
-	long := strings.Repeat("ã", maxText+1)
+	long := strings.Repeat("ã", clean.MaxText+1)
 	for name, in := range map[string]addInput{
 		"name": {Name: long}, "color": {Colors: []string{long}}, "label": {Details: map[string]string{long: "x"}}, "value": {Details: map[string]string{"x": long}},
 	} {
-		if _, err := in.piece(); !errors.Is(err, errTextTooLong) {
+		if _, err := in.piece(); !errors.Is(err, clean.ErrTooLong) {
 			t.Errorf("add %s: %v", name, err)
 		}
 	}
-	if _, err := (editInput{LinkText: &long}).edit(); !errors.Is(err, errTextTooLong) {
+	if _, err := (editInput{LinkText: &long}).edit(); !errors.Is(err, clean.ErrTooLong) {
 		t.Errorf("edit: %v", err)
 	}
 	if _, err := (addInput{Name: long[2:]}).piece(); err != nil {

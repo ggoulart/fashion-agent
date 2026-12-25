@@ -1,5 +1,5 @@
 {{define "content"}}{{template "menu" .Menu}}<main class="piece">
-<header class="top"><a href="../" data-back>‹ voltar</a><b>Detalhes</b></header>
+<header class="top"><a href="../" data-back>‹ voltar</a><b>Detalhes</b>{{if .Menu.Own}}<a class="e-change" href="{{.Piece.ID}}/editar">editar</a>{{end}}</header>
 <div class="photos">
 <div class="frame"><div class="track" tabindex="0" role="group" aria-label="Fotos">{{range .Photos}}<img src="{{.}}" alt="{{$.Piece.Name}}">{{else}}<span class="blank">sem foto</span>{{end}}</div></div>
 {{if gt (len .Photos) 1}}<div class="thumbs">{{range .Photos}}<button type="button" class="frame"><img src="{{.}}" alt=""></button>{{end}}</div>{{end}}

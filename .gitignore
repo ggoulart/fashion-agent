@@ -11,6 +11,10 @@
 *.test
 *.out
 
+# Formulário do site: npm ci e npm run build em internal/inbound/web/edit/app
+node_modules/
+/internal/inbound/web/edit/static/form.js
+
 # Editor e sistema
 .idea/
 .vscode/

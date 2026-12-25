@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/ggoulart/fashion-agent/internal/domain"
+	"github.com/ggoulart/fashion-agent/internal/inbound/clean"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -87,20 +88,20 @@ func listLooks(ctx context.Context, v visit, in listLooksInput) (lookList, error
 }
 
 func saveLook(ctx context.Context, v visit, in saveLookInput) (lookChange, error) {
-	var c cleaner
-	l := domain.Look{Name: c.text(in.Name), Note: c.text(in.Note), Occasions: c.names(in.Occasions), Pieces: in.Pieces}
-	if c.err != nil {
-		return lookChange{}, c.err
+	var c clean.Fields
+	l := domain.Look{Name: c.Text(in.Name), Note: c.Text(in.Note), Occasions: c.Names(in.Occasions), Pieces: in.Pieces}
+	if c.Err != nil {
+		return lookChange{}, c.Err
 	}
 	o, err := v.SaveLook(ctx, l)
 	return lookChange{After: toLook(o)}, err
 }
 
 func editLook(ctx context.Context, v visit, in editLookInput) (lookChange, error) {
-	var c cleaner
-	e := domain.LookEdit{Name: ifSent(in.Name, c.text), Note: ifSent(in.Note, c.text), Occasions: c.names(in.Occasions), Pieces: in.Pieces, Removed: in.Removed}
-	if c.err != nil {
-		return lookChange{}, c.err
+	var c clean.Fields
+	e := domain.LookEdit{Name: clean.IfSent(in.Name, c.Text), Note: clean.IfSent(in.Note, c.Text), Occasions: c.Names(in.Occasions), Pieces: in.Pieces, Removed: in.Removed}
+	if c.Err != nil {
+		return lookChange{}, c.Err
 	}
 	return changeLook(ctx, v, in.ID, e)
 }

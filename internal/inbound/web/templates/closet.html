@@ -31,6 +31,6 @@
 </form>
 {{if .Cards}}<p class="count">{{.Shown}}{{if or .Chosen .Text}} de {{.Total}} peças{{else if eq .Shown 1}} peça{{else}} peças{{end}}</p>
 <div class="grid">{{range .Cards}}{{template "card" .}}{{end}}</div>
-{{else}}<p class="empty">{{if and (eq .View "conferir") (not .Chosen) (not .Text)}}Nada para conferir neste closet.{{else if .Total}}Nenhuma peça com essa combinação.{{else}}Este closet ainda está vazio. Peça ao Claude para adicionar a primeira peça.{{end}}</p>{{end}}
+{{else}}<p class="empty">{{if and (eq .View "conferir") (not .Chosen) (not .Text)}}Nada para conferir neste closet.{{else if .Total}}Nenhuma peça com essa combinação.{{else}}Este closet ainda está vazio.{{if .Menu.Own}} Adicione a primeira peça aqui ou peça ao Claude.{{end}}{{end}}</p>{{end}}
 </div></div>
-{{end}}</main>{{end}}
+{{end}}{{if and .Menu.Own (not .Looks)}}<a class="e-fab" href="pecas/nova"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Adicionar peça</a>{{end}}</main>{{end}}

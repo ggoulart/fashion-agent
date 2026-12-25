@@ -83,3 +83,20 @@ func TestClearingFields(t *testing.T) {
 		t.Errorf("cleared: %+v, %v", p, err)
 	}
 }
+
+func TestEditPutsPhotosInAnotherOrder(t *testing.T) {
+	p := Piece{Photos: []string{"a", "b"}, Official: true}
+	yes := true
+	for _, tc := range []struct {
+		edit     Edit
+		photos   string
+		official bool
+	}{
+		{Edit{}, "a b", true}, {Edit{Photos: []string{"b", "a"}}, "b a", false}, {Edit{Photos: []string{"a", "c"}}, "a c", true},
+		{Edit{Photos: []string{"b"}, Official: &yes}, "b", true}, {Edit{Photos: []string{}}, "", false},
+	} {
+		if got := p.With(tc.edit); strings.Join(got.Photos, " ") != tc.photos || got.Official != tc.official {
+			t.Errorf("%+v = %v %v", tc.edit, got.Photos, got.Official)
+		}
+	}
+}

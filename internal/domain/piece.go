@@ -57,7 +57,7 @@ type Edit struct {
 	PriceCents, Layer, Warmth                *int64
 	Official                                 *bool
 	Details                                  map[string]string
-	Colors, Weathers, Occasions              []string
+	Colors, Weathers, Occasions, Photos      []string
 	AddPhotos, RemovePhotos                  []string
 }
 
@@ -87,7 +87,11 @@ func (p Piece) With(e Edit) Piece {
 		p.Official = *e.Official
 	}
 	p.Details = mergeDetails(p.Details, e.Details)
-	kept := slices.DeleteFunc(slices.Clone(p.Photos), func(id string) bool { return slices.Contains(e.RemovePhotos, id) })
+	kept := slices.Clone(p.Photos)
+	if e.Photos != nil {
+		kept = slices.Clone(e.Photos)
+	}
+	kept = slices.DeleteFunc(kept, func(id string) bool { return slices.Contains(e.RemovePhotos, id) })
 	photos := append(kept, e.AddPhotos...)
 	if e.Official == nil && !slices.Equal(first(p.Photos), first(photos)) {
 		p.Official = false

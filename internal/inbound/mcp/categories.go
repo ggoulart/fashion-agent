@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/ggoulart/fashion-agent/internal/domain"
+	"github.com/ggoulart/fashion-agent/internal/inbound/clean"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -71,7 +72,7 @@ func createCategory(ctx context.Context, v visit, in newCategory) (newCategory, 
 		return in, err
 	}
 	if kind != domain.Brands {
-		name = capitalize(name)
+		name = clean.Capitalize(name)
 	}
 	out := newCategory{categoryRef: categoryRef{string(kind), name}}
 	if kind == domain.Types {
@@ -93,7 +94,7 @@ func (in categoryRef) parse() (domain.Kind, string, error) {
 	if err != nil {
 		return "", "", err
 	}
-	var c cleaner
-	name := c.text(in.Name)
-	return kind, name, c.err
+	var c clean.Fields
+	name := c.Text(in.Name)
+	return kind, name, c.Err
 }

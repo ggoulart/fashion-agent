@@ -1,9 +1,16 @@
 # fashion-agent
 
 O closet: um guarda-roupa digital com site e um agente no app do Claude.
-O site só mostra as peças; as mudanças são feitas pelo agente. Cada pessoa tem o seu closet.
+No site dá para ver tudo e cadastrar, editar e remover peças; looks e uso são só com o agente. Cada pessoa tem o seu closet.
 
 ## Rodar no Mac
+
+O formulário de peças é em React e precisa ser montado antes do Go (e de novo a cada mudança nele):
+
+    cd internal/inbound/web/edit/app && npm ci --ignore-scripts && npm run build
+    npm run check && npm test
+
+Depois, na raiz:
 
     CLOSET_INSECURE_NO_AUTH=1 go run ./cmd/closet
     go test -race ./...
@@ -22,8 +29,10 @@ interfaces de `usecase/ports.go`. `domain` e `usecase` não conhecem o que está
 | `internal/domain` | as regras: peça, categorias, mudanças e busca |
 | `internal/usecase` | o que se pode fazer com o closet, e as interfaces do banco e das fotos |
 | `internal/inbound/access` | confere o login do Cloudflare Access |
+| `internal/inbound/clean` | limpa os textos que chegam do site e do agente |
 | `internal/inbound/mcp` | ações do agente e caixa de foto |
 | `internal/inbound/web` | site: rotas, páginas (`templates`) e CSS, fonte e JS (`static`) |
+| `internal/inbound/web/edit` | cadastro e edição de peças nos três temas: rotas de gravação e formulário (`app`, em React) |
 | `internal/inbound/web/classic` | o primeiro visual do site, inteiro, para quem escolhe o tema Rosé |
 | `internal/outbound/sqlite` | banco de dados |
 | `internal/outbound/photos` | arquivos de foto |
@@ -52,6 +61,7 @@ O e-mail verificado pelo login decide qual closet abre, no site e no agente. Nen
 aceita escolher outro, e quem não tem closet é recusado. No site, cada closet tem um endereço
 (`/nome/`); um que a pessoa não pode ver responde como se não existisse.
 Os closets da mesma família se veem no site, e só no site: o agente nunca sai do próprio.
+Cada pessoa só muda o seu: no de outra, os botões não aparecem e as rotas de gravação respondem que não existe.
 Sem login (modo local), os dois usam o primeiro closet.
 
     closet list
