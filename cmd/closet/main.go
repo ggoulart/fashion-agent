@@ -13,11 +13,12 @@ import (
 	"time"
 
 	"github.com/ggoulart/fashion-agent/internal/inbound/access"
+	"github.com/ggoulart/fashion-agent/internal/inbound/api"
 	"github.com/ggoulart/fashion-agent/internal/inbound/mcp"
-	"github.com/ggoulart/fashion-agent/internal/inbound/web"
 	"github.com/ggoulart/fashion-agent/internal/outbound/photos"
 	"github.com/ggoulart/fashion-agent/internal/outbound/sqlite"
 	"github.com/ggoulart/fashion-agent/internal/usecase"
+	"github.com/ggoulart/fashion-agent/web"
 )
 
 func main() {
@@ -68,7 +69,7 @@ func run(log *slog.Logger) error {
 	if err != nil {
 		return err
 	}
-	site, err := web.NewHandler(closets, siteLogin(ctx, cfg), log)
+	site, err := api.NewHandler(closets, siteLogin(ctx, cfg), web.Files(), log)
 	if err != nil {
 		return err
 	}
@@ -129,7 +130,7 @@ func newMux(ctx context.Context, cfg config, closets *usecase.Closets, log *slog
 	return mux, nil
 }
 
-func siteLogin(ctx context.Context, cfg config) web.Who {
+func siteLogin(ctx context.Context, cfg config) api.Who {
 	if cfg.noAuth {
 		return func(*http.Request) (string, error) { return mcp.LocalAccount, nil }
 	}

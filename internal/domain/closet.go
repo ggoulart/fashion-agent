@@ -35,7 +35,7 @@ type Summary struct {
 var slugFormat = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
 
 func CheckCloset(slug, name string) error {
-	if !slugFormat.MatchString(slug) || len(slug) > 40 || slug == "static" || name == "" || len(name) > 200 {
+	if !slugFormat.MatchString(slug) || len(slug) > 40 || slug == "static" || slug == "api" || name == "" || len(name) > 200 {
 		return ErrBadCloset
 	}
 	return nil

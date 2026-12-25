@@ -23,7 +23,7 @@ jobs:
         with:
           node-version: "26"
       - run: npm ci --ignore-scripts && npm run check && npm test && npm run build
-        working-directory: internal/inbound/web/edit/app
+        working-directory: web
       - run: go vet ./...
       - run: go test -race ./...
 

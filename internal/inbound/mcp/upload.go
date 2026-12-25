@@ -22,13 +22,13 @@ const (
 )
 
 var (
-	errBadLink      = domain.UserError("link inválido, vencido ou já usado em todas as fotos: peça outro com criar_link_upload")
+	errBadLink      = domain.UserError("link inválido, vencido ou já usado em todas as fotos: peça outro com create_upload_link")
 	errTooManyLinks = domain.UserError("muitos links abertos; tente de novo em alguns minutos")
 )
 
 type uploadLink struct {
 	URL   string `json:"url"`
-	Limit int    `json:"limite" jsonschema:"quantas fotos o link aceita"`
+	Limit int    `json:"limit" jsonschema:"how many photos the link takes"`
 }
 
 type ticket struct {
@@ -87,16 +87,16 @@ func (u *Uploads) receive(w http.ResponseWriter, r *http.Request) {
 	// Claim the link before reading the body: strangers can't make us buffer.
 	t, err := u.take(r.PathValue("token"))
 	if err != nil {
-		reply(w, http.StatusNotFound, map[string]string{"erro": err.Error()})
+		reply(w, http.StatusNotFound, map[string]string{"error": err.Error()})
 		return
 	}
 	id, err := saveUpload(t.closet, w, r)
 	if err != nil {
 		u.giveBack(t)
-		reply(w, http.StatusBadRequest, map[string]string{"erro": publicError(u.log, err).Error()})
+		reply(w, http.StatusBadRequest, map[string]string{"error": publicError(u.log, err).Error()})
 		return
 	}
-	reply(w, http.StatusCreated, photoRef{FotoID: id})
+	reply(w, http.StatusCreated, photoRef{PhotoID: id})
 }
 
 func reply(w http.ResponseWriter, status int, body any) {
@@ -126,7 +126,7 @@ func readPhoto(w http.ResponseWriter, r *http.Request) ([]byte, error) {
 		if err != nil {
 			return nil, domain.ErrPhotoUnsupported
 		}
-		if part.FormName() != "foto" {
+		if part.FormName() != "photo" {
 			continue
 		}
 		raw, err := io.ReadAll(part)

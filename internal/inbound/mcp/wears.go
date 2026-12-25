@@ -9,37 +9,37 @@ import (
 
 type (
 	usage struct {
-		Days int64  `json:"usos" jsonschema:"em quantos dias o uso foi registrado"`
-		Last string `json:"ultimo_uso" jsonschema:"último dia registrado, como 2026-12-24; vazio se não há registro"`
+		Days int64  `json:"days_worn" jsonschema:"on how many days wearing it was recorded"`
+		Last string `json:"last_worn" jsonschema:"last day recorded, like 2026-12-24; empty if there is none"`
 	}
 	woreInput struct {
-		Day    string  `json:"dia" jsonschema:"a data em que a pessoa usou, como 2026-12-24"`
-		Look   int64   `json:"look,omitempty" jsonschema:"número do look salvo, se foi um"`
-		Pieces []int64 `json:"pecas,omitempty" jsonschema:"números das peças usadas; pode faltar se o look foi usado sem trocas. Se houve troca, envie a lista completa do que foi usado"`
+		Day    string  `json:"day" jsonschema:"the date the person wore it, like 2026-12-24"`
+		Look   int64   `json:"look,omitempty" jsonschema:"number of the saved look, if it was one"`
+		Pieces []int64 `json:"pieces,omitempty" jsonschema:"numbers of the pieces worn; may be left out if the look was worn as it is. If something was swapped, send the full list of what was worn"`
 	}
 	wore struct {
-		Day    string      `json:"dia"`
+		Day    string      `json:"day"`
 		Look   int64       `json:"look,omitempty"`
-		Pieces []lookPiece `json:"pecas"`
+		Pieces []lookPiece `json:"pieces"`
 	}
 	wearRef struct {
-		Day    string  `json:"dia" jsonschema:"a data do registro errado, como 2026-12-24"`
-		Pieces []int64 `json:"pecas" jsonschema:"números das peças que não foram usadas nesse dia"`
+		Day    string  `json:"day" jsonschema:"the date of the wrong record, like 2026-12-24"`
+		Pieces []int64 `json:"pieces" jsonschema:"numbers of the pieces that were not worn that day"`
 	}
 )
 
-const usageRule = `usos e ultimo_uso vêm do que a pessoa contou: 0 quer dizer sem registro, não que nunca usou. Ao sugerir, evite repetir o que ela usou nos últimos dias.`
+const usageRule = `days_worn and last_worn come from what the person told you: 0 means no record, not never worn. When suggesting, avoid repeating what they wore in the last few days.`
 
 func addWearTools(s *sdk.Server, cfg Config) {
 	sdk.AddTool(s, &sdk.Tool{
-		Name: "registrar_uso", Title: "Registrar uso", Annotations: writes,
-		Description: "Anota o que a pessoa vestiu em um dia: um look salvo, peças soltas, ou um look com trocas. Use quando ela contar o que usou, não quando você só sugeriu. " +
-			"Se houver dúvida sobre qual é a peça ou o dia, pergunte antes. Repetir o mesmo dia não conta em dobro.",
+		Name: "record_wear", Title: "Registrar uso", Annotations: writes,
+		Description: "Records what the person wore on a day: a saved look, separate pieces, or a look with swaps. Use it when they tell you what they wore, not when you only suggested it. " +
+			"If you are unsure about the piece or the day, ask first. Repeating the same day does not count twice.",
 	}, answering(cfg, recordWear))
 
 	sdk.AddTool(s, &sdk.Tool{
-		Name: "remover_uso", Title: "Remover uso", Annotations: removes,
-		Description: "Apaga um uso registrado por engano. As peças e os looks não mudam. desfazer não vale aqui: para voltar atrás, registre de novo.",
+		Name: "remove_wear", Title: "Remover uso", Annotations: removes,
+		Description: "Deletes a wear recorded by mistake. The pieces and looks do not change. undo does not work here: to go back, record it again.",
 	}, answering(cfg, func(ctx context.Context, v visit, in wearRef) (wearRef, error) {
 		return in, v.DidNotWear(ctx, in.Day, in.Pieces)
 	}))

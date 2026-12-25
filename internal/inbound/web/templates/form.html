@@ -1,6 +1,0 @@
-{{define "content"}}{{template "bar" .Menu}}<main class="form">
-<nav class="tabs" aria-label="Seções">{{range .Menu.Sections}}<a href="{{.URL}}">{{.Label}}</a>{{end}}</nav>
-<div id="form"></div>
-<script type="application/json" id="form-data">{{.Form}}</script>
-<script src="{{shared "form.js"}}" defer></script>
-</main>{{end}}

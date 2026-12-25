@@ -8,11 +8,11 @@ import (
 )
 
 const (
-	photoBoxURI = "ui://closet/foto-v2.html"
+	photoBoxURI = "ui://closet/photo-v3.html"
 	uiMIMEType  = "text/html;profile=mcp-app"
 )
 
-//go:embed ui/foto.html
+//go:embed ui/photo.html
 var photoBox string
 
 //go:embed ui/vendor/ext-apps-1.7.5.js

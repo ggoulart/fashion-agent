@@ -9,12 +9,17 @@ import (
 type Kind string
 
 const (
-	Types     Kind = "tipo"
-	Brands    Kind = "marca"
-	Colors    Kind = "cor"
-	Weathers  Kind = "temperatura"
-	Occasions Kind = "ocasião"
+	Types     Kind = "type"
+	Brands    Kind = "brand"
+	Colors    Kind = "color"
+	Weathers  Kind = "weather"
+	Occasions Kind = "occasion"
 )
+
+// label is the name of the kind in messages for the person.
+func (k Kind) label() string {
+	return map[Kind]string{Types: "tipo", Brands: "marca", Colors: "cor", Weathers: "temperatura", Occasions: "ocasião"}[k]
+}
 
 type Category struct {
 	Kind  Kind
@@ -28,7 +33,7 @@ type Group struct {
 }
 
 const (
-	ErrUnknownKind   = UserError("a categoria precisa ser tipo, marca, cor, temperatura ou ocasião")
+	ErrUnknownKind   = UserError("a categoria precisa ser type (tipo), brand (marca), color (cor), weather (temperatura) ou occasion (ocasião)")
 	ErrFixedWeathers = UserError("a lista de temperaturas é fixa")
 	ErrNoCategory    = UserError("a categoria precisa de um nome")
 	ErrCategoryInUse = UserError("essa categoria está em uso em alguma peça ou look, talvez removido")
@@ -52,7 +57,7 @@ func (c Category) CheckNew(known map[Kind][]string, groups []Group) error {
 	}
 	for _, other := range known[c.Kind] {
 		if SameName(other, c.Name) {
-			return UserError(fmt.Sprintf("já existe %q em %s: use esse nome", other, c.Kind))
+			return UserError(fmt.Sprintf("já existe %q em %s: use esse nome", other, c.Kind.label()))
 		}
 	}
 	if c.Kind == Types && !slices.ContainsFunc(groups, func(g Group) bool { return g.Name == c.Group }) {
@@ -80,7 +85,7 @@ func CheckRemovableCategory(known map[Kind][]string, kind Kind, name string) err
 }
 
 func unknownCategory(kind Kind, name string, accepted []string) error {
-	return UserError(fmt.Sprintf("%q não está cadastrado em %s. Nomes aceitos: %s", name, kind, strings.Join(accepted, ", ")))
+	return UserError(fmt.Sprintf("%q não está cadastrado em %s. Nomes aceitos: %s", name, kind.label(), strings.Join(accepted, ", ")))
 }
 
 func (p Piece) CheckCategories(known map[Kind][]string) error {

@@ -5,10 +5,9 @@ No site dá para ver tudo e cadastrar, editar e remover peças; looks e uso são
 
 ## Rodar no Mac
 
-O formulário de peças é em React e precisa ser montado antes do Go (e de novo a cada mudança nele):
+O site é em React e precisa ser montado antes do Go, que leva os arquivos dentro do programa:
 
-    cd internal/inbound/web/edit/app && npm ci --ignore-scripts && npm run build
-    npm run check && npm test
+    cd web && npm ci --ignore-scripts && npm run build
 
 Depois, na raiz:
 
@@ -17,6 +16,9 @@ Depois, na raiz:
 
 O site fica em `http://127.0.0.1:8080` e o endpoint do agente em `http://127.0.0.1:8081/mcp`.
 Sem login, os dois só aceitam endereço local.
+
+Para mexer no site vendo as mudanças na hora, deixe o Go rodando e use `npm run dev` em `web`.
+Os testes do site são `npm run check` e `npm test`.
 
 ## Organização
 
@@ -31,11 +33,20 @@ interfaces de `usecase/ports.go`. `domain` e `usecase` não conhecem o que está
 | `internal/inbound/access` | confere o login do Cloudflare Access |
 | `internal/inbound/clean` | limpa os textos que chegam do site e do agente |
 | `internal/inbound/mcp` | ações do agente e caixa de foto |
-| `internal/inbound/web` | site: rotas, páginas (`templates`) e CSS, fonte e JS (`static`) |
-| `internal/inbound/web/edit` | cadastro e edição de peças nos três temas: rotas de gravação e formulário (`app`, em React) |
-| `internal/inbound/web/classic` | o primeiro visual do site, inteiro, para quem escolhe o tema Rosé |
+| `internal/inbound/api` | JSON que o site lê e grava, fotos e a entrega do site montado |
 | `internal/outbound/sqlite` | banco de dados |
 | `internal/outbound/photos` | arquivos de foto |
+| `web` | o site, em React |
+
+Dentro de `web/src`:
+
+| Pasta | O que tem |
+|---|---|
+| `api` | conversa com o Go e guarda o que já foi lido |
+| `model` | as regras sem tela: filtros, looks, preço e o que mudou no formulário, com testes |
+| `pages` | qual tela abre em cada endereço, e o formulário de peças |
+| `components` | menu, avisos e o que os temas dividem |
+| `themes` | o desenho: `light-dark` e `rose`, cada um com as suas telas e o seu CSS |
 
 ## Configuração
 
@@ -53,7 +64,7 @@ interfaces de `usecase/ports.go`. `domain` e `usecase` não conhecem o que está
 Com `CLOSET_UPLOAD_LINKS=1`, o Claude cria um link temporário (30 fotos, 10 minutos) e envia os
 anexos pelo terminal dele. O link só recebe fotos e funciona sem login, então o Access precisa de uma
 exceção só para `/upload/`. Cada pessoa também libera o endereço no Claude, em Settings > Capabilities >
-Allowed websites. Sem isso, resta a caixa de `adicionar_foto`.
+Allowed websites. Sem isso, resta a caixa de `add_photo`.
 
 ## Closets e usuários
 
@@ -75,14 +86,14 @@ No servidor: `docker compose exec closet /closet list`. Pode rodar com o site no
 
 ## Ações do agente
 
-- Peças: `listar_pecas`, `adicionar_peca`, `editar_peca`, `remover_peca`
-- Looks: `listar_looks`, `salvar_look`, `editar_look`, `remover_look` (sem histórico: a ação devolve o antes e o depois)
-- Uso: `registrar_uso`, `remover_uso` (o que a pessoa vestiu em cada dia)
-- Categorias: `listar_categorias`, `criar_categoria`, `remover_categoria` (só se nenhuma peça ou look usar)
-- Histórico: `historico`, `desfazer`
-- Fotos: `adicionar_foto` (abre a caixa, até 30 fotos por vez), `salvar_foto` (só a caixa usa),
-  `ver_foto`, `fotos_pendentes` (enviadas e nunca usadas em uma peça)
-  e, se ativado, `criar_link_upload` (recebe os anexos da conversa)
+- Peças: `list_pieces`, `add_piece`, `edit_piece`, `remove_piece`
+- Looks: `list_looks`, `save_look`, `edit_look`, `remove_look` (sem histórico: a ação devolve o antes e o depois)
+- Uso: `record_wear`, `remove_wear` (o que a pessoa vestiu em cada dia)
+- Categorias: `list_categories`, `create_category`, `remove_category` (só se nenhuma peça ou look usar)
+- Histórico: `history`, `undo`
+- Fotos: `add_photo` (abre a caixa, até 30 fotos por vez), `save_photo` (só a caixa usa),
+  `view_photo`, `pending_photos` (enviadas e nunca usadas em uma peça)
+  e, se ativado, `create_upload_link` (recebe os anexos da conversa)
 - `ping`
 
 A caixa embute o cliente oficial `@modelcontextprotocol/ext-apps` 1.7.5 (MIT), em
@@ -95,7 +106,7 @@ As tabelas são `closets`, `users` (e-mail e closet de cada um), `pieces` (peça
 (ficha da loja), `photos` e `changes` (histórico das peças), e `looks`, `look_pieces` e `look_occasions`, e `wears` (peça e dia em que foi usada, com o look se houve um).
 A temperatura de um look não fica guardada: sai do `warmth` das peças e do `tshirt_temp` do closet.
 Cada closet numera as suas peças a partir de 1 (`number`); as categorias servem a todos. Uma peça só aceita categorias que já existem;
-um nome novo entra com `criar_categoria`, e as temperaturas são fixas.
+um nome novo entra com `create_category`, e as temperaturas são fixas.
 Cada tipo pertence a um grupo (tabela `groups`, lista fixa), e cada grupo a uma aba: é daí que o site
 monta a tela. Abas e grupos sem peças não aparecem.
 

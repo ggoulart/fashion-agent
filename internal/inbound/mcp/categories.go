@@ -10,43 +10,43 @@ import (
 
 type (
 	categoryLists struct {
-		Types     []string `json:"tipos"`
-		Groups    []group  `json:"grupos" jsonschema:"onde cada tipo aparece no site"`
-		Brands    []string `json:"marcas"`
-		Colors    []string `json:"cores"`
-		Weathers  []string `json:"temperaturas"`
-		Occasions []string `json:"ocasioes"`
+		Types     []string `json:"types"`
+		Groups    []group  `json:"groups" jsonschema:"where each type appears on the site"`
+		Brands    []string `json:"brands"`
+		Colors    []string `json:"colors"`
+		Weathers  []string `json:"weathers"`
+		Occasions []string `json:"occasions"`
 	}
 	group struct {
-		Name  string   `json:"nome"`
-		Types []string `json:"tipos"`
+		Name  string   `json:"name"`
+		Types []string `json:"types"`
 	}
 	newCategory struct {
 		categoryRef
-		Group string `json:"grupo,omitempty" jsonschema:"obrigatório para tipo: um dos grupos de listar_categorias"`
+		Group string `json:"group,omitempty" jsonschema:"required for a type: one of the groups in list_categories"`
 	}
 	categoryRef struct {
-		Kind string `json:"categoria" jsonschema:"tipo, marca, cor ou ocasiao"`
-		Name string `json:"nome"`
+		Kind string `json:"kind" jsonschema:"type, brand, color or occasion"`
+		Name string `json:"name"`
 	}
 )
 
 func addCategoryTools(s *sdk.Server, cfg Config) {
 	sdk.AddTool(s, &sdk.Tool{
-		Name: "listar_categorias", Title: "Listar categorias", Annotations: readOnly,
-		Description: "Lista os únicos nomes aceitos em tipo, marca, cores, temperaturas e ocasiões. Chame antes de adicionar ou editar uma peça.",
+		Name: "list_categories", Title: "Listar categorias", Annotations: readOnly,
+		Description: "Lists the only names accepted for type, brand, colors, weathers and occasions. Call it before adding or editing a piece.",
 	}, answering(cfg, listCategories))
 
 	sdk.AddTool(s, &sdk.Tool{
-		Name: "criar_categoria", Title: "Criar categoria", Annotations: writes,
-		Description: "Acrescenta um nome à lista de tipos, marcas, cores ou ocasiões. remover_categoria desfaz. " +
-			"Um tipo novo precisa também de um grupo já existente, que diz onde ele aparece no site. " +
-			"Use só quando nenhum nome da lista servir e depois que a pessoa confirmar o nome novo.",
+		Name: "create_category", Title: "Criar categoria", Annotations: writes,
+		Description: "Adds a name, in Portuguese, to the list of types, brands, colors or occasions. remove_category takes it back. " +
+			"A new type also needs an existing group, which tells where it appears on the site. " +
+			"Use it only when no name in the list fits and after the person confirms the new name.",
 	}, answering(cfg, createCategory))
 
 	sdk.AddTool(s, &sdk.Tool{
-		Name: "remover_categoria", Title: "Remover categoria", Annotations: removes,
-		Description: "Tira da lista um tipo, marca, cor ou ocasião que nenhuma peça ou look usa, por exemplo um nome criado por engano. Confirme com a pessoa antes.",
+		Name: "remove_category", Title: "Remover categoria", Annotations: removes,
+		Description: "Takes off the list a type, brand, color or occasion that no piece or look uses, for example a name created by mistake. Confirm with the person first.",
 	}, answering(cfg, removeCategory))
 }
 

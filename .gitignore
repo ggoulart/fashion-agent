@@ -1,21 +1,22 @@
-# Dados reais e fotos: nunca no git
+# Real data and photos: never in git
 /data/
 
-# Segredos
+# Secrets
 .env
 .env.*
 !.env.example
 
-# Binários e saída de testes
+# Binaries and test output
 /closet
 *.test
 *.out
 
-# Formulário do site: npm ci e npm run build em internal/inbound/web/edit/app
+# Built site: npm ci and npm run build in web
 node_modules/
-/internal/inbound/web/edit/static/form.js
+/web/dist/*
+!/web/dist/.gitkeep
 
-# Editor e sistema
+# Editor and system
 .idea/
 .vscode/
 .DS_Store
