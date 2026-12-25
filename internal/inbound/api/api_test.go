@@ -320,7 +320,7 @@ func TestTheClosetIsRead(t *testing.T) {
 	if err := json.Unmarshal(body, &got); err != nil {
 		t.Fatal(err)
 	}
-	if !got.Own || got.Tshirt != 20 || len(got.Groups) != 16 || len(got.Pieces) != 2 || got.Pieces[0].Details["Material"] != "lã" || got.Pieces[0].Usage != (usage{1, "2026-12-24"}) || got.Pieces[1].Colors == nil {
+	if !got.Own || got.Tshirt != 20 || len(got.Groups) != 17 || len(got.Pieces) != 2 || got.Pieces[0].Details["Material"] != "lã" || got.Pieces[0].Usage != (usage{1, "2026-12-24"}) || got.Pieces[1].Colors == nil {
 		t.Errorf("closet = %s", body)
 	}
 	for _, l := range got.Looks {

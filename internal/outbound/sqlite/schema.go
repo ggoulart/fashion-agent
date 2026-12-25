@@ -10,10 +10,10 @@ import (
 //go:embed schema.sql
 var schema string
 
-//go:embed upgrade_14.sql
-var upgradeTo14 string
+//go:embed upgrade_15.sql
+var upgradeTo15 string
 
-const schemaVersion = 14
+const schemaVersion = 15
 
 func (s *Store) prepareSchema(ctx context.Context) error {
 	return s.tx(ctx, func(tx *sql.Tx) error {
@@ -26,8 +26,8 @@ func (s *Store) prepareSchema(ctx context.Context) error {
 			return nil
 		case 0:
 			return apply(ctx, tx, schema)
-		case 13:
-			return apply(ctx, tx, upgradeTo14)
+		case 14:
+			return apply(ctx, tx, upgradeTo15)
 		}
 		return fmt.Errorf("the database has schema version %d and this program needs %d", version, schemaVersion)
 	})
