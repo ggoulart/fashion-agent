@@ -12,7 +12,10 @@ export function Bar({ onFind }: { onFind?: () => void }) {
     {seen.length > 1 && <nav className="who" aria-label="Closets">{seen.map(c =>
       <Link key={c.slug} to={closetURL(c.slug)} aria-current={c.slug === closet.slug || undefined}>{c.slug === account.own ? 'Meu closet' : c.name}</Link>)}</nav>}
     <Link className="home" to={home}>{closet.name}</Link>
-    {onFind ? <button type="button" className="find" aria-label="Buscar" onClick={onFind}><Icon name="lens" size={24} /></button>
-      : <Link className="find" to={home + '#search'} aria-label="Buscar"><Icon name="lens" size={24} /></Link>}
+    <div className="acts">
+      {onFind ? <button type="button" className="find" aria-label="Buscar" onClick={onFind}><Icon name="lens" size={24} /></button>
+        : <Link className="find" to={home + '#search'} aria-label="Buscar"><Icon name="lens" size={24} /></Link>}
+      {closet.own && <Link to={`/${closet.slug}/pieces/new`} aria-label="Adicionar peça" title="Adicionar peça"><Icon name="plus" size={26} /></Link>}
+    </div>
   </header>
 }

@@ -1,4 +1,5 @@
 import { Link } from 'react-router'
+import { AddButton } from '../../components/AddButton.tsx'
 import { type Browsing, closetURL, ordered, views } from '../../domain/browse.ts'
 import { plural } from '../../domain/names.ts'
 import { useSearch } from '../../hooks/useSearch.ts'
@@ -21,7 +22,7 @@ export function Shop({ b }: { b: Browsing }) {
       {found.length ? <><p className="count" role="status">{narrowed ? `${found.length} de ${closet.pieces.length} peças` : plural(found.length, 'peça', 'peças')}</p>
         <div className="grid">{found.map(p => <Card key={p.id} piece={p} doubt={b.view === 'check'} />)}</div></>
         : <p className="empty">{b.view === 'check' && !narrowed ? 'Nada para conferir neste closet.' : closet.pieces.length ? 'Nenhuma peça com essa combinação.'
-          : `Este closet ainda está vazio.${closet.own ? ' Adicione a primeira peça aqui ou peça ao Claude.' : ''}`}</p>}
+          : `Este closet ainda está vazio.${closet.own ? ' Adicione a primeira peça aqui ou peça ao Claude.' : ''}`}<AddButton /></p>}
     </div>
   </div>
 }

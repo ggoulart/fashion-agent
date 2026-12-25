@@ -41,8 +41,7 @@ export function Pieces({ b }: { b: Browsing }) {
       <div className={grid ? 'grid' : 'rail'}>{s.pieces.map(p => <Card key={p.id} piece={p} doubt={b.view === 'check'} />)}</div>
     </section>)}
     {!shown.length && <p className="empty">{b.view === 'check' && !narrowed ? 'Nada para conferir neste closet.' : closet.pieces.length ? 'Nenhuma peça com essa combinação.'
-      : `Este closet ainda está vazio.${closet.own ? ' Adicione a primeira peça aqui ou peça ao Claude.' : ''}`}</p>}
+      : `Este closet ainda está vazio.${closet.own ? ' Adicione a primeira peça aqui ou peça ao Claude.' : ''}`}<AddButton /></p>}
     {closet.pieces.length > 0 && <p className="count" role="status">{found.length} de {closet.pieces.length} peças</p>}
-    <AddButton />
   </>
 }

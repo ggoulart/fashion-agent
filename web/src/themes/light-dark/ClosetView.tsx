@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
 import { useLocation } from 'react-router'
-import { AddButton } from '../../components/AddButton.tsx'
 import { Icon } from '../../components/Icon.tsx'
 import { type Browsing, looksTab } from '../../domain/browse.ts'
 import { useSearch } from '../../hooks/useSearch.ts'
@@ -30,7 +29,6 @@ export function ClosetView({ browsing: b }: { browsing: Browsing }) {
           <input id="search" type="search" ref={field} placeholder="Buscar peça, marca ou nº" aria-label="Buscar" autoComplete="off" {...text} /></label>
       </form>}
       {onLooks ? <Looks /> : home ? <Home /> : <Shop b={b} />}
-      {!onLooks && <AddButton />}
     </main>
   </>
 }

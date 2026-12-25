@@ -4,6 +4,7 @@ import { closetURL, looksTab, tabsOf, type View, views } from '../domain/browse.
 import { plural, sameName } from '../domain/names.ts'
 import { useSite } from '../hooks/useSite.ts'
 import { chooseTheme, themes, useTheme } from '../hooks/useTheme.ts'
+import { Icon } from './Icon.tsx'
 
 const viewIcons: Record<View, string> = {
   new: 'M11 2q1 8 9 9q-8 1-9 9q-1-8-9-9q8-1 9-9z',
@@ -48,9 +49,12 @@ export function Menu({ dialog }: { dialog: RefObject<HTMLDialogElement | null> }
         {[...tabsOf(closet), looksTab].map(t => <li key={t}>
           <Link to={closetURL(closet.slug, { tab: t })} aria-current={current(!view && sameName(t, tab))} onClick={close}>{t}</Link></li>)}
       </ul>
-      {shown.length > 0 && <ul className="views">{shown.map(v => <li key={v}>
-        <Link to={closetURL(closet.slug, { view: v })} aria-current={current(view === v)} onClick={close}>
-          <svg viewBox="0 0 22 22" aria-hidden="true"><path d={viewIcons[v]} /></svg>{views[v]}</Link></li>)}</ul>}
+      {(closet.own || shown.length > 0) && <ul className="views">
+        {closet.own && <li><Link to={`/${closet.slug}/pieces/new`} onClick={close}><Icon name="plus" />Adicionar peça</Link></li>}
+        {shown.map(v => <li key={v}>
+          <Link to={closetURL(closet.slug, { view: v })} aria-current={current(view === v)} onClick={close}>
+            <svg viewBox="0 0 22 22" aria-hidden="true"><path d={viewIcons[v]} /></svg>{views[v]}</Link></li>)}
+      </ul>}
       <div className="themes" role="group" aria-label="Tema"><p>Tema</p><div>
         {themes.map(t => <button type="button" key={t.id} aria-pressed={t.id === theme} onClick={() => chooseTheme(t.id)}><i className={t.id} />{t.name}</button>)}
       </div></div>
