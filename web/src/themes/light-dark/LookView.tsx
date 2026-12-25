@@ -1,0 +1,27 @@
+import { Link } from 'react-router'
+import { closetURL, looksTab } from '../../domain/browse.ts'
+import { goodTo, missingText, worn } from '../../domain/lookFacts.ts'
+import { usedText } from '../../domain/pieceFacts.ts'
+import type { Look } from '../../domain/types.ts'
+import { useSite } from '../../hooks/useSite.ts'
+import { BackButton } from './BackButton.tsx'
+import { Bar } from './Bar.tsx'
+import { Cover } from './Cover.tsx'
+import { Tile } from './Tile.tsx'
+
+export function LookView({ look }: { look: Look }) {
+  const { closet } = useSite()
+  const good = goodTo(look), occasions = look.occasions.join(', '), used = usedText('Usado', look.usage)
+  return <><Bar /><main className="piece">
+    <div className="photos"><BackButton to={closetURL(closet.slug, { tab: looksTab })} /><Cover look={look} /></div>
+    <div className="text">
+      <h1>{look.name}</h1>
+      {(occasions || good) && <p className="about">{occasions}{good && (occasions ? `, bom ${good}` : `Bom ${good}`)}</p>}
+      {used && <p className="used">{used}</p>}
+      {look.note && <p className="note">{look.note}</p>}
+      <h2>Peças</h2><ul className="worn">{worn(closet, look).map(p => <li key={p.id}><Link to={`/${closet.slug}/pieces/${p.id}`}><Tile photo={p.photos[0]} />
+        <span>{p.brand && <b>{p.brand}</b>}{p.name}<small>Nº {p.id}</small></span></Link></li>)}</ul>
+      {look.missing > 0 && <p className="note">{missingText(look)}</p>}
+    </div>
+  </main></>
+}

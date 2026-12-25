@@ -1,5 +1,5 @@
-import type { Fields } from '../model/form.ts'
-import type { Account, Closet } from '../model/types.ts'
+import type { Fields } from '../domain/pieceForm.ts'
+import type { Account, Closet } from '../domain/types.ts'
 
 export type Saved = { piece: number; change: number; removed: boolean }
 

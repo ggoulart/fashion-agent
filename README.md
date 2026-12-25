@@ -42,10 +42,12 @@ Dentro de `web/src`:
 
 | Pasta | O que tem |
 |---|---|
-| `api` | conversa com o Go e guarda o que já foi lido |
-| `model` | as regras sem tela: filtros, looks, preço e o que mudou no formulário, com testes |
-| `pages` | qual tela abre em cada endereço, e o formulário de peças |
+| `routes.tsx` | qual página abre em cada endereço |
+| `api` | `client` busca e grava no Go; `store` guarda o que já foi lido |
+| `domain` | as regras sem tela: filtros, looks, preço e o que mudou no formulário, com testes |
+| `hooks` | o que as telas usam em comum: closet aberto, busca, tema e voltar |
 | `components` | menu, avisos e o que os temas dividem |
+| `pages` | uma por endereço, e o formulário de peças |
 | `themes` | o desenho: `light-dark` e `rose`, cada um com as suas telas e o seu CSS |
 
 ## Configuração

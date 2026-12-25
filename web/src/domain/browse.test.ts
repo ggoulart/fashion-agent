@@ -1,0 +1,94 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { browse, closetURL, occasionsOf, ordered, shelves, tabsOf } from './browse.ts'
+import { aboutLook, looksWith, missingText, newestWholeLook } from './lookFacts.ts'
+import { detailsOf, price, shopOf, tagsOf, usedText, warmthOf } from './pieceFacts.ts'
+import { blank } from './pieceForm.ts'
+import type { Closet, Look, Piece } from './types.ts'
+
+const never = { days: 0, last: '' }
+const piece = (p: Partial<Piece>): Piece => ({ ...blank, usage: never, ...p })
+const look = (l: Partial<Look>): Look => ({ id: 1, name: '', note: '', occasions: [], pieces: [], missing: 0, goodTo: null, usage: never, ...l })
+
+const closet: Closet = {
+  slug: 'um', name: 'Closet A', own: true, tshirt: 17, brands: [], colors: [], weathers: [], occasions: [],
+  groups: [
+    { name: 'Blusas', tab: 'Roupas', types: ['Blusa', 'Tricô'] }, { name: 'Calçados', tab: 'Calçados', types: ['Bota'] },
+    { name: 'Acessórios', tab: 'Acessórios', types: ['Relógio'] },
+  ],
+  pieces: [
+    piece({ id: 1, name: 'Regata', type: 'Blusa', colors: ['Preto'], weathers: ['Calor'], brand: 'Adidas' }),
+    piece({ id: 2, name: 'Blusa de lã', type: 'Tricô', colors: ['Preto', 'Branco'], weathers: ['Frio'], official: true, photos: ['x'], details: { Decote: 'V' } }),
+    piece({ id: 3, name: 'Cano alto', type: 'Bota', colors: ['Cinza'], weathers: ['Frio'] }),
+    piece({ id: 14, name: 'Capa', doubt: 'falta o tamanho' }),
+  ],
+  looks: [
+    look({ id: 2, occasions: ['Jantar', 'Trabalho'], pieces: [2, 1, 3, 14], missing: 1 }),
+    look({ id: 1, occasions: ['Trabalho'], pieces: [1, 3], goodTo: 4 }),
+  ],
+}
+
+const ids = (query: string) => {
+  const b = browse(closet, new URLSearchParams(query))
+  return ordered(closet, b, true).map(p => p.id).join(' ')
+}
+
+test('filters find the pieces', () => {
+  for (const [query, want] of Object.entries({
+    '': '2 1 3 14', 'tab=roupas': '2 1', 'tab=calcados': '3', 'tab=Calçados': '3', 'tab=acessorios': '2 1 3 14',
+    'group=Outros': '14', 'group=Blusas': '2 1', 'group=Blusas&weather=Frio': '2', 'color=Branco&color=Cinza': '2 3', 'color=Preto&weather=Calor': '1',
+    'color=Preto&weather=Calor&brand=Nike': '1', 'brand=Sem marca': '2 3 14', 'search=la': '2', 'search=%231': '1', 'search=1': '1', 'search=nada': '',
+    'search=decote v': '2', 'view=new': '14 3 2 1', 'view=new&color=Preto': '2 1', 'view=check': '14', 'view=check&search=regata': '', 'view=other': '2 1 3 14',
+  })) assert.equal(ids(query), want, query)
+})
+
+test('a tab needs pieces, and follows the order of its groups', () => {
+  assert.deepEqual(tabsOf(closet), ['Roupas', 'Calçados'])
+  const groups = [{ name: 'Casacos', tab: 'Roupas', types: ['Casaco'] }, { name: 'Blusas', tab: 'Roupas', types: ['Blusa'] }]
+  const other = { ...closet, groups, pieces: [piece({ id: 1, type: 'Blusa' }), piece({ id: 2, type: 'Casaco' }), piece({ id: 3, type: 'Casaco' })] }
+  const b = browse(other, new URLSearchParams('tab=Roupas'))
+  assert.deepEqual(ordered(other, b, true).map(p => p.id), [2, 3, 1])
+  assert.deepEqual(b.groups, ['Casacos', 'Blusas'])
+  assert.equal(browse(other, new URLSearchParams('tab=Roupas&group=Blusas')).group, 'Blusas')
+})
+
+test('filters tell what is chosen', () => {
+  const b = browse(closet, new URLSearchParams('color=Preto&color=Cinza&tab=roupas'))
+  assert.deepEqual(b.chosen, [{ key: 'color', value: 'Preto' }])
+  assert.equal(b.dimensions.find(d => d.key === 'color')?.chosen, 1)
+  assert.equal(b.dimensions.some(d => d.key === 'occasion'), false)
+  assert.equal(b.plain, false)
+  assert.equal(browse(closet, new URLSearchParams('tab=roupas')).plain, true)
+})
+
+test('shelves show the photo of the shop', () => {
+  const pieces = [piece({ id: 1, type: 'Blusa', photos: ['shop'], official: true }), piece({ id: 2, type: 'Blusa', photos: ['home'] }), piece({ id: 3 })]
+  assert.deepEqual(shelves({ ...closet, pieces }), [{ name: 'Blusas', tab: 'Roupas', photo: 'shop', pieces: 2 }, { name: 'Outros', tab: '', photo: '', pieces: 1 }])
+})
+
+test('looks', () => {
+  assert.deepEqual(occasionsOf(closet), ['Jantar', 'Trabalho'])
+  assert.equal(newestWholeLook(closet)?.id, 1)
+  assert.deepEqual(looksWith(closet, closet.pieces[1]!).map(l => l.id), [2])
+  assert.deepEqual(closet.looks.map(aboutLook), ['falta uma peça', 'até 4 °C'])
+  assert.match(missingText(look({ missing: 2 })), /^Faltam 2 peças, que saíram/)
+})
+
+test('facts of a piece', () => {
+  const p = piece({ type: 'Tricô', colors: ['Preto'], brand: 'Loja', priceCents: 3105, link: 'https://www.loja.example/x', layer: 3, warmth: 18, details: { Decote: 'V', Ajuste: 'Slim', Material: 'lã' } })
+  assert.equal(price(p), '31,05 €')
+  assert.equal(shopOf(p), 'loja.example')
+  assert.equal(shopOf(piece({})), '')
+  assert.deepEqual(tagsOf(p), ['Tricô', 'Preto', 'Loja'])
+  assert.deepEqual(detailsOf(p).map(d => d.label), ['Material', 'Ajuste', 'Decote'])
+  assert.deepEqual(warmthOf(p, 17).map(f => f.value), ['Por fora', '18 °C', 'até -1 °C'])
+  assert.equal(warmthOf(p, 0).length, 2)
+  assert.equal(usedText('Usada', { days: 6, last: '2026-12-24' }), 'Usada 6 vezes, a última em 24/12/2026')
+  assert.equal(usedText('Usado', { days: 1, last: '2027-03-02' }), 'Usado 1 vez, em 02/03/2027')
+  assert.equal(usedText('Usado', never), '')
+})
+
+test('addresses', () => {
+  assert.equal(closetURL('um'), '/um/')
+  assert.equal(closetURL('um', { tab: 'Calçados', group: '' }), '/um/?tab=Cal%C3%A7ados')
+})

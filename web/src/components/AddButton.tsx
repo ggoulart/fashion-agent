@@ -1,6 +1,6 @@
 import { Link } from 'react-router'
+import { useSite } from '../hooks/useSite.ts'
 import { Icon } from './Icon.tsx'
-import { useSite } from './site.ts'
 
 export function AddButton() {
   const { closet } = useSite()

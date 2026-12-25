@@ -1,2 +1,5 @@
 export { ClosetView } from './ClosetView.tsx'
-export { FormView, LookView, MessageView, PieceView } from './views.tsx'
+export { FormView } from './FormView.tsx'
+export { LookView } from './LookView.tsx'
+export { MessageView } from './MessageView.tsx'
+export { PieceView } from './PieceView.tsx'

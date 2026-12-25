@@ -1,5 +1,5 @@
 import { useEffect, useSyncExternalStore } from 'react'
-import type { Account, Closet } from '../model/types.ts'
+import type { Account, Closet } from '../domain/types.ts'
 import { accountPath, closetPath, read, Refused } from './client.ts'
 
 type Entry<T> = { data?: T; error?: Refused; at: number }

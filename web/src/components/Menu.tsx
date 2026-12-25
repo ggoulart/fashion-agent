@@ -1,17 +1,17 @@
 import { type MouseEvent, type ReactNode, useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { Link, useLocation } from 'react-router'
-import { closetURL, looksTab, tabsOf, type View, views } from '../model/browse.ts'
-import { plural, sameName } from '../model/names.ts'
-import { chooseTheme, themes, useTheme } from '../themes/theme.ts'
-import { useSite } from './site.ts'
+import { closetURL, looksTab, tabsOf, type View, views } from '../domain/browse.ts'
+import { plural, sameName } from '../domain/names.ts'
+import { useSite } from '../hooks/useSite.ts'
+import { chooseTheme, themes, useTheme } from '../hooks/useTheme.ts'
 
 const viewIcons: Record<View, string> = {
   new: 'M11 2q1 8 9 9q-8 1-9 9q-1-8-9-9q8-1 9-9z',
   check: 'M4 3h14v16H4zM8 11l2.5 2.5L15 8.5',
 }
 
-export function MenuButton({ children }: { children: ReactNode }) {
+export function Menu({ children }: { children: ReactNode }) {
   const { account, closet } = useSite()
   const theme = useTheme(), here = useLocation()
   const dialog = useRef<HTMLDialogElement>(null)
