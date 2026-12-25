@@ -39,7 +39,7 @@ svg{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-l
 
 .outfits{position:relative;display:flex;gap:12px;overflow-x:auto;padding:0 var(--gutter);scroll-padding:0 var(--gutter);scroll-snap-type:x proximity;scrollbar-width:none}.outfits>*{flex:0 0 86%;scroll-snap-align:start}.outfits a:focus-visible{outline-offset:-2px}
 .outfit{display:flex;gap:4px;aspect-ratio:2;padding:12px;overflow:hidden;background:var(--tile);border-radius:12px}.outfit>*{display:grid;grid-auto-rows:minmax(0,1fr);gap:4px}.outfit .tile{aspect-ratio:auto;min-height:0;border-radius:0}.outfit .more{font-size:14px;font-weight:600;color:#5c6169}
-.heavy{flex:1.5}.medium{flex:1.1}.medium:has(>:nth-child(3)){flex:2;grid-template-columns:repeat(2,minmax(0,1fr))}.medium>:first-child:nth-last-child(3){grid-row:span 2}.small{flex:.62}
+.heavy{flex:1.5}.medium{flex:1.1}.medium:has(>:nth-child(3)){flex:2;grid-template-columns:repeat(2,minmax(0,1fr))}.medium>:first-child:nth-last-child(3){grid-row:span 2}.small{flex:.5}
 .turn{display:flex;align-items:center;gap:8px}.turn button{display:none}.dots{display:flex;justify-content:center;gap:7px;padding-top:12px}.dots i{width:7px;height:7px;background:var(--edge);border-radius:99px}.dots .on{width:20px;background:var(--main)}
 .only{margin:14px var(--gutter) 0;padding-bottom:18px;color:#000;background:var(--tile);border-radius:12px}.only>div{padding:4px 18px 0}.only h1{color:inherit}.only p{margin-top:4px;color:#5c6169}.only .btn{margin-top:14px;color:#fff;background:#000}
 .no-looks{margin:16px var(--gutter) 0;padding:18px;background:var(--panel);border-radius:12px}.no-looks p{margin-top:4px;color:var(--soft)}

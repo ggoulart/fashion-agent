@@ -99,20 +99,25 @@ test('a look shows clothes larger than accessories, from head to toe', () => {
     { name: 'Blusas e camisas', tab: 'Roupas', types: ['Camiseta'] }, { name: 'Calças', tab: 'Roupas', types: ['Calça'] },
     { name: 'Casacos', tab: 'Roupas', types: ['Agasalho'] }, { name: 'Botas', tab: 'Calçados', types: ['Bota'] },
     { name: 'Relógios', tab: 'Acessórios', types: ['Relógio'] }, { name: 'Óculos', tab: 'Acessórios', types: ['Óculos'] },
-    { name: 'Cintos, cachecóis e luvas', tab: 'Acessórios', types: ['Cachecol', 'Cinto'] },
+    { name: 'Cintos, cachecóis e luvas', tab: 'Acessórios', types: ['Cachecol', 'Cinto', 'Luva'] },
+    { name: 'Bonés e gorros', tab: 'Acessórios', types: ['Gorro'] },
   ]
   const pieces = [
     piece({ id: 1, type: 'Agasalho', layer: 3 }), piece({ id: 2, type: 'Agasalho', layer: 2 }), piece({ id: 3, type: 'Calça' }), piece({ id: 4, type: 'Bota' }),
     piece({ id: 5, type: 'Camiseta' }), piece({ id: 6, type: 'Cachecol' }), piece({ id: 7, type: 'Relógio' }), piece({ id: 8, type: 'Óculos' }),
     piece({ id: 9, type: 'Cinto' }), piece({ id: 10, type: 'Camiseta' }), piece({ id: 11, type: 'Camiseta' }),
+    piece({ id: 12, type: 'Gorro' }), piece({ id: 13, type: 'Luva' }),
   ]
   const shown = (...worn: number[]) => {
     const { main, medium, small, hidden } = byWeight({ ...closet, groups, pieces }, look({ pieces: worn }))
     return [main?.id, medium.map(p => p.id), small.map(p => p.id), hidden]
   }
   assert.deepEqual(shown(1, 2, 3, 4, 5, 6, 7, 8), [1, [2, 5, 3, 4], [8, 6, 7], 0])
-  assert.deepEqual(shown(3, 9, 7, 5, 8, 6), [5, [3], [8, 6], 2])
+  assert.deepEqual(shown(3, 9, 7, 5, 8, 6), [5, [3], [8, 6, 7, 9], 0])
   assert.deepEqual(shown(4, 3, 11, 10, 5, 2, 1, 7), [1, [2, 11, 10, 4], [7], 2])
+  assert.deepEqual(shown(1, 13, 12, 9, 6, 7, 8), [1, [], [12, 6, 7], 3])
+  assert.deepEqual(shown(1, 13, 12, 6, 7, 9), [1, [], [12, 6, 7], 2])
+  assert.deepEqual(shown(1, 9, 13, 8, 7, 6), [1, [], [8, 6, 7], 2])
   assert.deepEqual(shown(7, 4), [4, [], [7], 0])
   assert.deepEqual(shown(7), [7, [], [], 0])
   assert.deepEqual(shown(99), [undefined, [], [], 0])

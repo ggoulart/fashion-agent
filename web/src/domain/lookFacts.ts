@@ -28,19 +28,22 @@ const headToToe = [
   ['Relógios', 'Pulseira', 'Anel', 'Luva'], ['Cinto'], ['Bolsas'], ['Calças', 'Saias e shorts'], ['Meias'],
   ['Tênis', 'Botas', 'Sapatos e saltos', 'Sandálias e chinelos'],
 ]
+const mostNotable = [['Bolsas'], ['Bonés e gorros'], ['Cachecol'], ['Relógios'], ['Óculos'], ['Colar'], ['Cinto'], ['Brinco'], ['Luva'], ['Pulseira'], ['Anel']]
+const accessoryRoom = 4
 
 export function byWeight(closet: Closet, l: Look) {
   const group = groupOf(closet)
-  const height = (p: Piece) => {
-    const at = headToToe.findIndex(names => names.includes(p.type) || names.includes(group(p).name))
-    return at < 0 ? headToToe.length : at
+  const rank = (order: string[][], p: Piece) => {
+    const at = order.findIndex(names => names.includes(p.type) || names.includes(group(p).name))
+    return at < 0 ? order.length : at
   }
-  const pieces = worn(closet, l).toSorted((a, b) => height(a) - height(b) || b.layer - a.layer)
+  const pieces = worn(closet, l).toSorted((a, b) => rank(headToToe, a) - rank(headToToe, b) || b.layer - a.layer)
   const accessory = (p: Piece) => group(p).tab === 'Acessórios'
   const main = pieces.find(p => group(p).tab === 'Roupas') ?? pieces.find(p => !accessory(p)) ?? pieces[0]
   const rest = pieces.filter(p => p !== main), minor = rest.filter(accessory), others = rest.filter(p => !accessory(p))
   const medium = others.length > 4 ? [...others.slice(0, 3), ...others.slice(-1)] : others
-  const fits = medium.length === others.length && minor.length <= 3
-  const small = fits ? minor : minor.slice(0, 2)
+  const fits = medium.length === others.length && minor.length <= accessoryRoom
+  const kept = minor.toSorted((a, b) => rank(mostNotable, a) - rank(mostNotable, b)).slice(0, accessoryRoom - 1)
+  const small = fits ? minor : minor.filter(p => kept.includes(p))
   return { main, medium, small, hidden: rest.length - medium.length - small.length }
 }
