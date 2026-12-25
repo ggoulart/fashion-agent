@@ -9,7 +9,7 @@ import { Filter } from './Filter.tsx'
 
 export function Shop({ b }: { b: Browsing }) {
   const { closet } = useSite(), { toggle, clear } = useSearch()
-  const found = ordered(closet, b, true), narrowed = b.chosen.length > 0 || !!b.text
+  const found = ordered(closet, b), narrowed = b.chosen.length > 0 || !!b.text
   return <div className={'shop' + (b.groups.length ? ' beside' : '')}>
     <h1>{b.group || (b.view && views[b.view]) || b.tab || 'Resultado'}</h1>
     {b.groups.length > 0 && <nav className="groups" aria-label="Grupos">{['', ...b.groups].map(g =>

@@ -15,7 +15,7 @@ export function Pieces({ b }: { b: Browsing }) {
   const { closet } = useSite(), { toggle, search, clear } = useSearch(), group = groupOf(closet)
   const text = useSearchText(b.text, search)
   const [open, setOpen] = useState(false)
-  const found = ordered(closet, b, false), narrowed = b.chosen.length > 0 || !!b.text
+  const found = ordered(closet, b), narrowed = b.chosen.length > 0 || !!b.text
   const sections: Section[] = b.plain
     ? groupsWithOthers(closet).map(g => ({ name: g.name, pieces: found.filter(p => group(p) === g) }))
     : [{ name: b.group || (b.view && views[b.view]) || 'Resultado', pieces: found }]

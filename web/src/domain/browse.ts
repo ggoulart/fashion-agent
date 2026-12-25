@@ -1,4 +1,5 @@
 import { byUse, compareNames, fold, sameName } from './names.ts'
+import { insideGroup, shopPhotoFirst } from './order.ts'
 import type { Closet, Group, Piece } from './types.ts'
 
 export const looksTab = 'Looks'
@@ -77,15 +78,14 @@ export function browse(closet: Closet, query: URLSearchParams): Browsing {
   return { view, tab, group: named, text, tabs, groups, dimensions: shown, chosen, found, plain: !view && !named && !text && !chosen.length }
 }
 
-const shopPhotoFirst = (a: Piece, b: Piece) => Number(b.official) - Number(a.official) || a.id - b.id
 export const newestFirst = (a: Piece, b: Piece) => b.id - a.id
 
-// ordered follows the order of the groups inside a tab, except for the news.
-export function ordered(closet: Closet, b: Browsing, byGroup: boolean): Piece[] {
+// ordered follows the groups inside a tab; a list that mixes everything, such as a search, does not.
+export function ordered(closet: Closet, b: Browsing): Piece[] {
   if (b.view === 'new') return b.found.toSorted(newestFirst)
+  if (!b.tab && !b.group && !b.plain) return b.found.toSorted(shopPhotoFirst)
   const group = groupOf(closet)
-  const place = (p: Piece) => (byGroup && b.tab ? closet.groups.indexOf(group(p)) : 0)
-  return b.found.toSorted((x, y) => place(x) - place(y) || shopPhotoFirst(x, y))
+  return groupsWithOthers(closet).flatMap(g => b.found.filter(p => group(p) === g).sort(insideGroup(g)))
 }
 
 export type Shelf = { name: string; tab: string; photo: string; pieces: number }

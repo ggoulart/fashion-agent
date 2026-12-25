@@ -42,7 +42,7 @@ func (s *Store) CategoryNames(ctx context.Context) (map[domain.Kind][]string, er
 }
 
 func (s *Store) Groups(ctx context.Context) ([]domain.Group, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT g.name, g.tab, (SELECT json_group_array(t.name) FROM types t WHERE t.group_id = g.id)
+	rows, err := s.db.QueryContext(ctx, `SELECT g.name, g.tab, (SELECT json_group_array(t.name ORDER BY t.id) FROM types t WHERE t.group_id = g.id)
 		FROM groups g ORDER BY g.id`)
 	return collect(rows, err, func(r scanner) (g domain.Group, err error) {
 		var types string

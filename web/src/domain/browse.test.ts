@@ -30,15 +30,15 @@ const closet: Closet = {
 
 const ids = (query: string) => {
   const b = browse(closet, new URLSearchParams(query))
-  return ordered(closet, b, true).map(p => p.id).join(' ')
+  return ordered(closet, b).map(p => p.id).join(' ')
 }
 
 test('filters find the pieces', () => {
   for (const [query, want] of Object.entries({
-    '': '2 1 3 14', 'tab=roupas': '2 1', 'tab=calcados': '3', 'tab=Calçados': '3', 'tab=acessorios': '2 1 3 14',
-    'group=Outros': '14', 'group=Blusas': '2 1', 'group=Blusas&weather=Frio': '2', 'color=Branco&color=Cinza': '2 3', 'color=Preto&weather=Calor': '1',
+    '': '1 2 3 14', 'tab=roupas': '1 2', 'tab=calcados': '3', 'tab=Calçados': '3', 'tab=acessorios': '1 2 3 14',
+    'group=Outros': '14', 'group=Blusas': '1 2', 'group=Blusas&weather=Frio': '2', 'color=Branco&color=Cinza': '2 3', 'color=Preto&weather=Calor': '1',
     'color=Preto&weather=Calor&brand=Nike': '1', 'brand=Sem marca': '2 3 14', 'search=la': '2', 'search=%231': '1', 'search=1': '1', 'search=nada': '',
-    'search=decote v': '2', 'view=new': '14 3 2 1', 'view=new&color=Preto': '2 1', 'view=check': '14', 'view=check&search=regata': '', 'view=other': '2 1 3 14',
+    'search=decote v': '2', 'view=new': '14 3 2 1', 'view=new&color=Preto': '2 1', 'view=check': '14', 'view=check&search=regata': '', 'view=other': '1 2 3 14',
   })) assert.equal(ids(query), want, query)
 })
 
@@ -47,9 +47,23 @@ test('a tab needs pieces, and follows the order of its groups', () => {
   const groups = [{ name: 'Casacos', tab: 'Roupas', types: ['Casaco'] }, { name: 'Blusas', tab: 'Roupas', types: ['Blusa'] }]
   const other = { ...closet, groups, pieces: [piece({ id: 1, type: 'Blusa' }), piece({ id: 2, type: 'Casaco' }), piece({ id: 3, type: 'Casaco' })] }
   const b = browse(other, new URLSearchParams('tab=Roupas'))
-  assert.deepEqual(ordered(other, b, true).map(p => p.id), [2, 3, 1])
+  assert.deepEqual(ordered(other, b).map(p => p.id), [2, 3, 1])
   assert.deepEqual(b.groups, ['Casacos', 'Blusas'])
   assert.equal(browse(other, new URLSearchParams('tab=Roupas&group=Blusas')).group, 'Blusas')
+})
+
+test('each group has its own order', () => {
+  const order = (name: string, types: string[], ...pieces: Partial<Piece>[]) => {
+    const other = { ...closet, groups: [{ name, tab: 'Roupas', types }], pieces: pieces.map((p, i) => piece({ type: types[0], ...p, id: i + 1 })) }
+    return ordered(other, browse(other, new URLSearchParams({ group: name }))).map(p => p.id)
+  }
+  assert.deepEqual(order('Blusas', ['Blusa', 'Tricô'], { colors: ['Preto'] }, { type: 'Tricô', colors: ['Branco'] }, {}, { colors: ['Branco'] }), [4, 1, 3, 2])
+  assert.deepEqual(order('Casacos', ['Agasalho', 'Blazer'], {}, { warmth: 9 }, { warmth: 3, type: 'Blazer' }, { warmth: 5 }), [3, 4, 2, 1])
+  assert.deepEqual(order('Relógios', ['Relógio'], { occasions: ['Esporte', 'Dia a dia'] }, { occasions: ['Formal casual', 'Dia a dia'], colors: ['Azul-marinho'] },
+    { occasions: ['Dia a dia', 'Formal casual'], colors: ['Vermelho'] }, { occasions: ['Formal'] }, {}), [4, 3, 2, 1, 5])
+  const team = (Time: string, Temporada: string, type = 'Camisa de futebol') => ({ type, details: { Time, Temporada } })
+  assert.deepEqual(order('Camisas de time', ['Camisa de futebol', 'Regata de basquete'], team('Inter', '2003, titular'), team('Seleção do Japão', '2016/17'), team('Inter', '2019/20'),
+    team('Lakers', '1999/00', 'Regata de basquete'), team('Inter', ''), team('Seleção da França', '2020 a 2022')), [3, 1, 5, 6, 2, 4])
 })
 
 test('filters tell what is chosen', () => {
