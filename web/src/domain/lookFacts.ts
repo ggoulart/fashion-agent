@@ -1,3 +1,4 @@
+import { groupOf } from './browse.ts'
 import { plural } from './names.ts'
 import type { Closet, Look, Piece } from './types.ts'
 
@@ -18,5 +19,28 @@ export const worn = (closet: Closet, l: Look) => l.pieces.flatMap(id => closet.p
 
 export const looksWith = (closet: Closet, p: Piece) => closet.looks.filter(l => l.pieces.includes(p.id))
 
-export const newestWholeLook = (closet: Closet) =>
-  closet.looks.filter(l => !l.missing).toSorted((a, b) => b.id - a.id)[0]
+// newestLooks leaves the ones with missing pieces for last.
+export const newestLooks = (closet: Closet) =>
+  closet.looks.filter(l => worn(closet, l).length).toSorted((a, b) => Number(a.missing > 0) - Number(b.missing > 0) || b.id - a.id)
+
+const headToToe = [
+  ['Bonés e gorros'], ['Óculos', 'Brinco'], ['Cachecol', 'Colar'], ['Casacos', 'Blusas e camisas', 'Camisas de time', 'Vestidos'],
+  ['Relógios', 'Pulseira', 'Anel', 'Luva'], ['Cinto'], ['Bolsas'], ['Calças', 'Saias e shorts'], ['Meias'],
+  ['Tênis', 'Botas', 'Sapatos e saltos', 'Sandálias e chinelos'],
+]
+
+export function byWeight(closet: Closet, l: Look) {
+  const group = groupOf(closet)
+  const height = (p: Piece) => {
+    const at = headToToe.findIndex(names => names.includes(p.type) || names.includes(group(p).name))
+    return at < 0 ? headToToe.length : at
+  }
+  const pieces = worn(closet, l).toSorted((a, b) => height(a) - height(b) || b.layer - a.layer)
+  const accessory = (p: Piece) => group(p).tab === 'Acessórios'
+  const main = pieces.find(p => group(p).tab === 'Roupas') ?? pieces.find(p => !accessory(p)) ?? pieces[0]
+  const rest = pieces.filter(p => p !== main), minor = rest.filter(accessory), others = rest.filter(p => !accessory(p))
+  const medium = others.length > 4 ? [...others.slice(0, 3), ...others.slice(-1)] : others
+  const fits = medium.length === others.length && minor.length <= 3
+  const small = fits ? minor : minor.slice(0, 2)
+  return { main, medium, small, hidden: rest.length - medium.length - small.length }
+}

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { browse, closetURL, occasionsOf, ordered, shelves, tabsOf } from './browse.ts'
-import { aboutLook, looksWith, missingText, newestWholeLook } from './lookFacts.ts'
+import { aboutLook, byWeight, looksWith, missingText, newestLooks } from './lookFacts.ts'
 import { detailsOf, price, shopOf, tagsOf, usedText, warmthOf } from './pieceFacts.ts'
 import { blank } from './pieceForm.ts'
 import type { Closet, Look, Piece } from './types.ts'
@@ -68,7 +68,8 @@ test('shelves show the photo of the shop', () => {
 
 test('looks', () => {
   assert.deepEqual(occasionsOf(closet), ['Jantar', 'Trabalho'])
-  assert.equal(newestWholeLook(closet)?.id, 1)
+  assert.deepEqual(newestLooks(closet).map(l => l.id), [1, 2])
+  assert.deepEqual(newestLooks({ ...closet, looks: [look({ id: 1, pieces: [1] }), look({ id: 2, pieces: [99], missing: 1 }), look({ id: 3, pieces: [3] })] }).map(l => l.id), [3, 1])
   assert.deepEqual(looksWith(closet, closet.pieces[1]!).map(l => l.id), [2])
   assert.deepEqual(closet.looks.map(aboutLook), ['falta uma peça', 'até 4 °C'])
   assert.match(missingText(look({ missing: 2 })), /^Faltam 2 peças, que saíram/)
@@ -91,4 +92,28 @@ test('facts of a piece', () => {
 test('addresses', () => {
   assert.equal(closetURL('um'), '/um/')
   assert.equal(closetURL('um', { tab: 'Calçados', group: '' }), '/um/?tab=Cal%C3%A7ados')
+})
+
+test('a look shows clothes larger than accessories, from head to toe', () => {
+  const groups = [
+    { name: 'Blusas e camisas', tab: 'Roupas', types: ['Camiseta'] }, { name: 'Calças', tab: 'Roupas', types: ['Calça'] },
+    { name: 'Casacos', tab: 'Roupas', types: ['Agasalho'] }, { name: 'Botas', tab: 'Calçados', types: ['Bota'] },
+    { name: 'Relógios', tab: 'Acessórios', types: ['Relógio'] }, { name: 'Óculos', tab: 'Acessórios', types: ['Óculos'] },
+    { name: 'Cintos, cachecóis e luvas', tab: 'Acessórios', types: ['Cachecol', 'Cinto'] },
+  ]
+  const pieces = [
+    piece({ id: 1, type: 'Agasalho', layer: 3 }), piece({ id: 2, type: 'Agasalho', layer: 2 }), piece({ id: 3, type: 'Calça' }), piece({ id: 4, type: 'Bota' }),
+    piece({ id: 5, type: 'Camiseta' }), piece({ id: 6, type: 'Cachecol' }), piece({ id: 7, type: 'Relógio' }), piece({ id: 8, type: 'Óculos' }),
+    piece({ id: 9, type: 'Cinto' }), piece({ id: 10, type: 'Camiseta' }), piece({ id: 11, type: 'Camiseta' }),
+  ]
+  const shown = (...worn: number[]) => {
+    const { main, medium, small, hidden } = byWeight({ ...closet, groups, pieces }, look({ pieces: worn }))
+    return [main?.id, medium.map(p => p.id), small.map(p => p.id), hidden]
+  }
+  assert.deepEqual(shown(1, 2, 3, 4, 5, 6, 7, 8), [1, [2, 5, 3, 4], [8, 6, 7], 0])
+  assert.deepEqual(shown(3, 9, 7, 5, 8, 6), [5, [3], [8, 6], 2])
+  assert.deepEqual(shown(4, 3, 11, 10, 5, 2, 1, 7), [1, [2, 11, 10, 4], [7], 2])
+  assert.deepEqual(shown(7, 4), [4, [], [7], 0])
+  assert.deepEqual(shown(7), [7, [], [], 0])
+  assert.deepEqual(shown(99), [undefined, [], [], 0])
 })
