@@ -53,6 +53,12 @@ function useKept<T extends Account | Closet>(path: string): Entry<T> {
 export const useAccount = () => useKept<Account>(accountPath)
 export const useClosetData = (slug: string) => useKept<Closet>(closetPath(slug))
 
+// prepareClosets reads the closets that were not opened yet, so that going to
+// one shows it at once.
+export function prepareClosets(slugs: string[]) {
+  for (const path of slugs.map(closetPath)) if (!kept.get(path)?.data) void refresh(path)
+}
+
 // afterChange reads again what a change made old. One already being read may
 // be from before the change, so it is waited for first.
 export async function afterChange(slug: string) {

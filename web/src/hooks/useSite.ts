@@ -1,7 +1,7 @@
 import { createContext, useContext } from 'react'
 import type { Account, Closet } from '../domain/types.ts'
 
-export type Site = { account: Account; closet: Closet }
+export type Site = { account: Account; closet: Closet; openMenu: () => void }
 
 export const SiteContext = createContext<Site | null>(null)
 

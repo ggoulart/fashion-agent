@@ -1,0 +1,10 @@
+@keyframes menu-in{from{transform:translateX(-100%)}}
+@keyframes menu-out{to{transform:translateX(-100%)}}
+@keyframes shade-in{from{opacity:0}}
+@keyframes shade-out{to{opacity:0}}
+@media(prefers-reduced-motion:no-preference){
+#menu[open]{animation:menu-in .26s cubic-bezier(.2,.8,.2,1)}
+#menu[open]::backdrop{animation:shade-in .26s ease-out}
+#menu.closing{animation:menu-out .22s cubic-bezier(.4,0,.8,.4) forwards}
+#menu.closing::backdrop{animation:shade-out .22s ease-in forwards}
+}

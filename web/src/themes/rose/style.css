@@ -1,6 +1,5 @@
 @font-face{font-family:Cardo;font-style:normal;font-display:swap;src:url(cardo-latin-400-normal.woff2) format("woff2")}
 @font-face{font-family:Cardo;font-style:italic;font-display:swap;src:url(cardo-latin-400-italic.woff2) format("woff2")}
-@keyframes slide{from{transform:translateX(-100%)}}
 
 /* Both looks are always loaded; this one draws only in its themes. */
 :where([data-theme=rose]){
@@ -87,7 +86,7 @@ dl{margin:0}dl div{display:flex;gap:12px;padding:9px 0;border-bottom:1px solid #
 @media(min-width:1000px){.rail .card{flex-basis:calc((100% - 60px)/6)}}
 @media(hover:hover) and (pointer:fine){.rail{scrollbar-width:thin;scrollbar-color:var(--edge) transparent;padding-bottom:12px}}
 @media(hover:hover){#menu li a:not([aria-current]):hover,.leave:hover{color:#fff1ea}}
-@media(prefers-reduced-motion:no-preference){.track{scroll-behavior:smooth}#menu[open]{animation:slide .2s ease-out}}
+@media(prefers-reduced-motion:no-preference){.track{scroll-behavior:smooth}}
 .clear button{font-style:italic;color:inherit;text-decoration:underline}
 .message{padding-top:18vh}.message .act{max-width:260px;margin:auto}.message .act>*{display:block;width:100%;padding:14px;text-align:center;color:#241514;background:var(--rose);clip-path:var(--cut8)}
 .loading{margin-top:38vh;text-align:center;font-style:italic;color:var(--mut)}

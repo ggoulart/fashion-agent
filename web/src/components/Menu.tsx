@@ -1,5 +1,4 @@
-import { type MouseEvent, type ReactNode, useEffect, useRef } from 'react'
-import { createPortal } from 'react-dom'
+import { type MouseEvent, type RefObject, useCallback, useEffect } from 'react'
 import { Link, useLocation } from 'react-router'
 import { closetURL, looksTab, tabsOf, type View, views } from '../domain/browse.ts'
 import { plural, sameName } from '../domain/names.ts'
@@ -11,11 +10,19 @@ const viewIcons: Record<View, string> = {
   check: 'M4 3h14v16H4zM8 11l2.5 2.5L15 8.5',
 }
 
-export function Menu({ children }: { children: ReactNode }) {
+// Menu lives outside the pages, so that it can slide away over the next one.
+export function Menu({ dialog }: { dialog: RefObject<HTMLDialogElement | null> }) {
   const { account, closet } = useSite()
   const theme = useTheme(), here = useLocation()
-  const dialog = useRef<HTMLDialogElement>(null)
-  useEffect(() => { dialog.current?.close() }, [here])
+  const close = useCallback(async () => {
+    const menu = dialog.current
+    if (!menu?.open || menu.classList.contains('closing')) return
+    menu.classList.add('closing')
+    await Promise.allSettled(menu.getAnimations().map(a => a.finished))
+    menu.classList.remove('closing')
+    menu.close()
+  }, [dialog])
+  useEffect(() => { void close() }, [here, close])
 
   const query = new URLSearchParams(here.search)
   const onList = here.pathname === `/${closet.slug}/` || here.pathname === `/${closet.slug}`
@@ -23,14 +30,12 @@ export function Menu({ children }: { children: ReactNode }) {
   const current = (yes: boolean) => (onList && yes ? ('page' as const) : undefined)
   const seen = account.closets.toSorted((a, b) => Number(b.slug === account.own) - Number(a.slug === account.own))
   const shown = (['new', 'check'] as const).filter(v => (v === 'check' ? closet.pieces.some(p => p.doubt) : closet.pieces.length > 0))
-  const close = () => dialog.current?.close()
   const outside = (e: MouseEvent) => {
-    if (e.target === dialog.current && e.clientX > dialog.current.getBoundingClientRect().right) close()
+    if (e.target === dialog.current && e.clientX > dialog.current.getBoundingClientRect().right) void close()
   }
 
-  return <>
-    <button type="button" className="open-menu" aria-label="Abrir o menu" onClick={() => dialog.current?.showModal()}>{children}</button>
-    {createPortal(<dialog id="menu" aria-label="Menu" ref={dialog} onClick={outside}>
+  return (
+    <dialog id="menu" aria-label="Menu" ref={dialog} onClick={outside} onCancel={e => { e.preventDefault(); void close() }}>
       <header><span className="mono" aria-hidden="true">{[...account.name][0]?.toUpperCase()}</span>
         <p><b>{account.name}</b>{account.family && <small>Família {account.family}</small>}</p>
         <button type="button" aria-label="Fechar" onClick={close}>×</button></header>
@@ -50,6 +55,6 @@ export function Menu({ children }: { children: ReactNode }) {
         {themes.map(t => <button type="button" key={t.id} aria-pressed={t.id === theme} onClick={() => chooseTheme(t.id)}><i className={t.id} />{t.name}</button>)}
       </div></div>
       <a className="leave" href="/cdn-cgi/access/logout"><svg viewBox="0 0 22 22" aria-hidden="true"><path d="M9 3H4v16h5M9 11h10M15 7l4 4-4 4" /></svg>Sair da conta</a>
-    </dialog>, document.body)}
-  </>
+    </dialog>
+  )
 }

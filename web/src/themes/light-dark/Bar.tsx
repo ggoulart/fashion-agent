@@ -1,6 +1,6 @@
 import { Link } from 'react-router'
 import { Icon } from '../../components/Icon.tsx'
-import { Menu } from '../../components/Menu.tsx'
+import { MenuButton } from '../../components/MenuButton.tsx'
 import { closetURL } from '../../domain/browse.ts'
 import { useSite } from '../../hooks/useSite.ts'
 
@@ -8,7 +8,7 @@ export function Bar({ onFind }: { onFind?: () => void }) {
   const { account, closet } = useSite(), home = closetURL(closet.slug)
   const seen = account.closets.toSorted((a, b) => Number(b.slug === account.own) - Number(a.slug === account.own))
   return <header className="bar">
-    <Menu><Icon name="menu" size={24} /></Menu>
+    <MenuButton><Icon name="menu" size={24} /></MenuButton>
     {seen.length > 1 && <nav className="who" aria-label="Closets">{seen.map(c =>
       <Link key={c.slug} to={closetURL(c.slug)} aria-current={c.slug === closet.slug || undefined}>{c.slug === account.own ? 'Meu closet' : c.name}</Link>)}</nav>}
     <Link className="home" to={home}>{closet.name}</Link>
